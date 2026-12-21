@@ -57,7 +57,8 @@ internal enum class GameChoice(val client: GameClient?) {
     CN(GameClient.CN),
     BILIBILI(GameClient.BILIBILI),
     GLOBAL(GameClient.GLOBAL),
-    CLOUD_APP(GameClient.CLOUD);
+    CLOUD_APP(GameClient.CLOUD),
+    GAMEBOX(GameClient.GAMEBOX);
 
     companion object {
         fun of(client: GameClient): GameChoice = entries.first { it.client == client }

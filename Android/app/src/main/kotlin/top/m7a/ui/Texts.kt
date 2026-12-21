@@ -216,6 +216,7 @@ internal val GameClient.label: Int
         GameClient.CLOUD -> R.string.client_cloud
         GameClient.BILIBILI -> R.string.client_bilibili
         GameClient.GLOBAL -> R.string.client_global
+        GameClient.GAMEBOX -> R.string.client_m4399
     }
 
 /**

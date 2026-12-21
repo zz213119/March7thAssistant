@@ -1018,6 +1018,7 @@
     <string name="client_cloud">云·星穹铁道</string>
     <string name="client_bilibili">B 服</string>
     <string name="client_global">国际服</string>
+    <string name="client_m4399">4399 游戏盒云玩</string>
     <string name="client_unsupported">暂不支持</string>
     <string name="client_installed">已安装</string>
     <string name="client_not_installed">手机上没有找到</string>
