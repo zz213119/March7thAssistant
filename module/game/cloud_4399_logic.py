@@ -1,0 +1,97 @@
+"""4399 游戏盒「云玩」入口的文字判断。只依赖标准库，不碰 OCR 和控制器，方便单元测试。
+
+rows 是 OCR 行：需要 text、left、top、right、bottom 属性。
+"""
+import re
+
+APP_PACKAGE = "com.m4399.gamecenter"
+LINE_TITLES = ("普通线路一", "普通线路二", "普通线路三")
+MEMBER_LINE = "会员专属线路"
+# 等待时间相同时的先后：线路二的说明提到可能不定期需要重新登录，放最后。
+_TIE_ORDER = {"普通线路一": 0, "普通线路三": 1, "普通线路二": 2}
+
+
+def _center_y(row):
+    return (row.top + row.bottom) / 2
+
+
+def parse_wait_minutes(text):
+    """线路卡片上的等待时间（分钟）。「无需排队」为 0，读不出来返回 None。"""
+    text = re.sub(r"\s+", "", text or "")
+    if "无需排队" in text:
+        return 0
+    start = text.find("预计")
+    if start < 0:
+        return None
+    # 「开通会员省 54 分钟」是广告，不能算进等待时间。
+    rest = re.split(r"开通|省", text[start + 2:])[0]
+    hours = re.search(r"(\d+)小时", rest)
+    minutes = re.search(r"(\d+)分钟", rest)
+    if not hours and not minutes:
+        return None
+    return (int(hours[1]) * 60 if hours else 0) + (int(minutes[1]) if minutes else 0)
+
+
+def line_waits(rows):
+    """{线路名: (标题行, 等待分钟或 None)}，只包含屏幕上出现的普通线路。
+
+    等待时间文字归给竖向最近的标题，且不能离开该卡片太远，会员专属线路的「无需排队」不会串到普通线路上。
+    """
+    anchors = {}
+    for row in rows:
+        for name in (*LINE_TITLES, MEMBER_LINE):
+            if name in row.text:
+                anchors[name] = row
+    waits = {}
+    for row in rows:
+        if "无需排队" not in row.text and "预计" not in row.text:
+            continue
+        nearest = min(anchors.items(), key=lambda item: abs(_center_y(item[1]) - _center_y(row)), default=None)
+        if nearest is None or nearest[0] not in LINE_TITLES:
+            continue
+        name, title = nearest
+        reach = max(title.bottom - title.top, 20) * 3
+        if abs(_center_y(title) - _center_y(row)) > reach:
+            continue
+        minutes = parse_wait_minutes(row.text)
+        if minutes is not None and (name not in waits or minutes < waits[name]):
+            waits[name] = minutes
+    return {name: (anchors[name], waits.get(name)) for name in LINE_TITLES if name in anchors}
+
+
+def choose_line(waits):
+    """waits: {线路名: 分钟或 None}。选等待最短的普通线路；并列时按 一、三、二。读不出时间的线路不参与。"""
+    known = [(minutes, _TIE_ORDER[name], name) for name, minutes in waits.items()
+             if name in _TIE_ORDER and minutes is not None]
+    return min(known)[2] if known else None
+
+
+def is_game_row(text):
+    """「我的游戏」列表里的星穹铁道官服那一行；先锋服、版本预约等行不算。"""
+    return "星穹铁道" in text and "官服" in text
+
+
+def is_my_game_page(text):
+    return "全部游戏" in text and "即玩" in text
+
+
+def find_game_play_button(rows):
+    """列表里星穹铁道官服那一行右侧的「云玩」按钮。"""
+    title = next((row for row in rows if is_game_row(row.text)), None)
+    if title is None:
+        return None
+    reach = max(title.bottom - title.top, 20) * 3
+    buttons = [row for row in rows
+               if re.fullmatch(r".{0,2}云玩", row.text) and abs(_center_y(row) - _center_y(title)) <= reach]
+    return min(buttons, key=lambda row: abs(_center_y(row) - _center_y(title)), default=None)
+
+
+def queue_summary(joined_text):
+    """从排队面板拼接后的文字里取「预计 N 分钟，第 M 位」；都读不到返回 None。"""
+    text = re.sub(r"\s+", "", joined_text or "")
+    parts = []
+    if wait := re.search(r"预计(?:(\d+)小时)?(\d+)分钟", text):
+        parts.append(wait[0])
+    if place := re.search(r"第(\d+)位", text):
+        parts.append(place[0])
+    return "，".join(parts) or None

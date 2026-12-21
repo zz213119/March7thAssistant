@@ -43,6 +43,13 @@ GAME_CLIENTS = (
                   "com.mihoyo.cloudgame.ui.SplashActivity",
                   ("com.mihoyo.cloudgame.main.MiHoYoCloudMainActivity",
                    "com.mihoyo.gamecloud.playcenter.main.MainActivity"), cloud=True),
+    # 4399 游戏盒的「云玩」。main_activities 依次为：启动页、「我的游戏」页、云游戏串流页；
+    # 最后一项被用来判断是否已进入串流。串流页类名由混淆生成，游戏盒大版本更新后可能变化。
+    AdbGameClient("m4399", "4399 云玩", "《崩坏：星穹铁道》4399 云玩", "com.m4399.gamecenter",
+                  "com.m4399.gamecenter.controllers.splash.SplashActivity",
+                  ("com.m4399.gamecenter.controllers.splash.SplashActivity",
+                   "com.m4399.gamecenter.modules.mygame.controllers.MyGameActivity",
+                   "z585.l0$c$c$a$d"), cloud=True),
     AdbGameClient("bilibili", "B 服", "《崩坏：星穹铁道》B 服", "com.miHoYo.hkrpg.bilibili",
                   "com.mihoyo.combosdk.ComboSDKActivity", ("com.mihoyo.combosdk.ComboSDKActivity",)),
     AdbGameClient("global", "国际服", "《崩坏：星穹铁道》国际服", "com.HoYoverse.hkrpgoversea",

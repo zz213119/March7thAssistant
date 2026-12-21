@@ -818,7 +818,7 @@ class AdbGameController(GameControllerBase):
             try:
                 if self._service is not None:
                     client = self.game_client
-                    if graceful and client.cloud:
+                    if graceful and client.cloud and client.id != "m4399":
                         from module.game.adb_cloud import leave_cloud_game
                         leave_cloud_game(self)
                     self._service.request("stop_app", package=client.package, timeout=3)

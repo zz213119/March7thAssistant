@@ -956,7 +956,10 @@ def wait_for_game(
     cloud = None
     if getattr(getattr(controller, "game_client", None), "cloud", False) is True:
         from module.game.adb_cloud import CloudAppStartup
-        cloud = CloudAppStartup(
+        startup_class = CloudAppStartup
+        if getattr(controller.game_client, "id", None) == "m4399":
+            from module.game.adb_cloud_4399 import Cloud4399Startup as startup_class
+        cloud = startup_class(
             controller.cfg,
             max(effective_budget, 0.0),
             deadline,
