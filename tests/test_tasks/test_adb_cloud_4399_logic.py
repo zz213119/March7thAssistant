@@ -73,3 +73,14 @@ def test_page_and_queue_text():
     assert not logic.is_my_game_page("首页\n找游戏")
     assert logic.queue_summary("排队中\n预计 24 分钟\n第399位") == "预计24分钟，第399位"
     assert logic.queue_summary("加载中") is None
+
+
+def test_sideways_frames_are_detected():
+    # 横躺画面里的文字框是竖条（取自实机截图的版面）
+    sideways = [Row("我的即玩", 935, 605, 955, 675), Row("PC游戏", 935, 115, 955, 172)]
+    upright = [row("我的即玩", 45, 940, w=90, h=22), row("PC游戏", 500, 940, w=60, h=22)]
+    assert logic.looks_sideways(sideways)
+    assert logic.looks_sideways([])
+    assert not logic.looks_sideways(upright)
+    assert logic.has_box_text(upright)
+    assert not logic.has_box_text([row("开始游戏", 0, 0)])

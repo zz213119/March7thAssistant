@@ -49,6 +49,7 @@ GAME_CLIENTS = (
                   "com.m4399.gamecenter.controllers.splash.SplashActivity",
                   ("com.m4399.gamecenter.controllers.splash.SplashActivity",
                    "com.m4399.gamecenter.modules.mygame.controllers.MyGameActivity",
+                   "com.m4399.gamecenter.plugin.main.controllers.ApplicationActivity",
                    "z585.l0$c$c$a$d"), cloud=True),
     AdbGameClient("bilibili", "B 服", "《崩坏：星穹铁道》B 服", "com.miHoYo.hkrpg.bilibili",
                   "com.mihoyo.combosdk.ComboSDKActivity", ("com.mihoyo.combosdk.ComboSDKActivity",)),

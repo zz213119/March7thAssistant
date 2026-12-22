@@ -96,3 +96,20 @@ def queue_summary(joined_text):
     if place := re.search(r"第(\d+)位", text):
         parts.append(place[0])
     return "，".join(parts) or None
+
+
+_KEYWORDS = ("我的即玩", "全部游戏", "云游戏", "请选择队列", "普通线路", "排队成功", "排队中", "取消排队",
+             "最小化排队", "云玩", "找游戏")
+
+
+def looks_sideways(rows):
+    """游戏盒是竖屏应用：虚拟屏转向后画面是横躺的，长一点的文字框会变成竖条；也可能一个字都读不出。"""
+    words = [row for row in rows if len(row.text) >= 3]
+    if not words:
+        return True
+    tall = sum((row.bottom - row.top) > (row.right - row.left) for row in words)
+    return tall * 2 > len(words)
+
+
+def has_box_text(rows):
+    return any(word in row.text for row in rows for word in _KEYWORDS)

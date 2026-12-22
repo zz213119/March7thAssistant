@@ -189,6 +189,10 @@ class AdbGameController(GameControllerBase):
                 self._failure = error
             raise
 
+    def _watches_sdk_window(self):
+        # 4399 游戏盒有很多自己的页面，不能按「游戏里弹出的 SDK 登录窗口」处理，否则静止一分钟就中止任务。
+        return getattr(getattr(self, "game_client", None), "id", None) != "m4399"
+
     def _record_event(self, event, *, startup_exits=None):
         name = event["event"]
         if name == "game_exited" and "game_exit_diagnostics" in self.service_features():
@@ -217,7 +221,7 @@ class AdbGameController(GameControllerBase):
                 if (self._startup is not None and hasattr(self._startup, "initial_pid")
                         and self._startup.initial_pid is None and pid > 0):
                     self._startup.initial_pid = pid
-            self._sdk_window = bool(event.get("sdk_window"))
+            self._sdk_window = bool(event.get("sdk_window")) and self._watches_sdk_window()
             self._sdk_window_event = event if self._sdk_window else None
             if "interactive" in event:
                 self._interactive = bool(event["interactive"])
@@ -253,7 +257,7 @@ class AdbGameController(GameControllerBase):
             if self._game_display_id != self._display_id:
                 self._moving = False
         elif name in ("sdk_window_shown", "sdk_window_gone"):
-            self._sdk_window = name == "sdk_window_shown"
+            self._sdk_window = name == "sdk_window_shown" and self._watches_sdk_window()
             self._sdk_window_event = event if self._sdk_window else None
         elif name == "move_back_started":
             self._moving = True

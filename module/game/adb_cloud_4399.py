@@ -17,11 +17,22 @@ from utils.pause import RunStopRequested, pause_ctl
 _ANYWHERE = (0, 0, 100000, 100000)  # 游戏盒是竖屏应用，放进横屏虚拟屏后版面不固定，所以按整屏找文字
 
 
+def _rotate_clockwise(image):
+    if hasattr(image, "convert"):  # PIL
+        from PIL import Image
+
+        return image.transpose(Image.Transpose.ROTATE_270)
+    import numpy as np
+
+    return np.ascontiguousarray(np.rot90(image, k=-1))
+
+
 class Cloud4399Startup(CloudAppStartup):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._last_queue_report = None
         self._next_queue_report = 0.0
+        self._turned_logged = False
 
     def _begin_queue(self):
         if self.queue_deadline is not None:
@@ -49,12 +60,28 @@ class Cloud4399Startup(CloudAppStartup):
             log.info(f"4399 云玩排队进度：{summary}")
             self._notify("queue", summary)
 
+    def _read_rows(self, image):
+        """识别当前画面；画面横躺时顺时针转正再识别。
+
+        转正后的坐标就是竖屏逻辑坐标，可以直接用于点击。进入串流后画面本来就是正的，不会走到这里。
+        """
+        rows = _read_text(image)
+        if not logic.looks_sideways(rows):
+            return rows
+        turned = _read_text(_rotate_clockwise(image))
+        if logic.has_box_text(turned) and not logic.looks_sideways(turned):
+            if not self._turned_logged:
+                self._turned_logged = True
+                log.info("4399 云玩：虚拟屏画面是横躺的，按竖屏识别和点击")
+            return turned
+        return rows
+
     def handle(self, image, inputs):
         if time.monotonic() < self.next_read:
             return True
         self.next_read = time.monotonic() + 2
         try:
-            rows = _read_text(image)
+            rows = self._read_rows(image)
         except RunStopRequested:
             raise
         except Exception as error:
