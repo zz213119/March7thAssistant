@@ -1,4 +1,5 @@
 """4399 游戏盒「云玩」入口的文字判断。只依赖标准库，不碰 OCR 和控制器，方便单元测试。
+文件名必须以 adb 开头，安卓构建只打包 module/game/adb*.py。
 
 rows 是 OCR 行：需要 text、left、top、right、bottom 属性。
 """

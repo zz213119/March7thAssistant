@@ -1,6 +1,6 @@
 from collections import namedtuple
 
-from module.game import cloud_4399_logic as logic
+from module.game import adb_cloud_4399_logic as logic
 
 Row = namedtuple("Row", "text left top right bottom")
 

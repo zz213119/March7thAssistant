@@ -7,7 +7,7 @@ import math
 import re
 import time
 
-from module.game import cloud_4399_logic as logic
+from module.game import adb_cloud_4399_logic as logic
 from module.game.adb_cloud import CloudAppStartup, _find, _ocr_summary, _read_text
 from module.game.adb_transport import AdbError
 from module.localization import tr
