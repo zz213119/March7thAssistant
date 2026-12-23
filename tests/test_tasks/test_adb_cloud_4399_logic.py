@@ -89,3 +89,13 @@ def test_sideways_frames_are_detected():
 def test_turned_point_maps_back_into_the_landscape_frame():
     # 实机反馈：「我的即玩」在 1280x720 原画面的 (945, 640)，转正后在 (80, 945)
     assert logic.to_frame_point(80, 945, 720) == (945, 640)
+
+
+def test_path_through_me_tab_to_my_games():
+    nav = [row("首页", 450, 690, w=30, h=16), row("找游戏", 520, 690, w=40, h=16), row("我", 800, 690, w=14, h=16)]
+    assert logic.find_me_tab(nav).text == "我"
+    assert logic.find_me_tab([row("我", 640, 200, w=14, h=16)]) is None
+    assert logic.find_my_games_card(nav) is None  # 首页右上角的「我的游戏」不在这里处理
+    me = [row("我的", 470, 290, w=40, h=18), row("游戏", 470, 310, w=40, h=18), row("我的钱包", 465, 380, w=60, h=18)]
+    assert logic.find_my_games_card(me).text == "我的"
+    assert logic.is_game_row("崩坏：星弯铁道(官服)")

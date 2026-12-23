@@ -206,7 +206,8 @@ class Cloud4399Startup(CloudAppStartup):
                 self._state("lobby", "4399 云玩：在「我的游戏」里找到星穹铁道，点击云玩")
                 self._click("start_cloud", button, inputs)
                 return True
-            if not any(row.text in ("云游戏", "闪玩") for row in rows):
+            # 往下翻过之后「云游戏」页签会滚出屏幕，不能因此反复点「即玩」
+            if not self._scrolls and not any(row.text in ("云游戏", "闪玩") for row in rows):
                 tab = _find(rows, ("即玩",), _ANYWHERE)  # 停在「全部游戏」等别的页签上
                 if tab:
                     self._click("play_tab", tab, inputs)
@@ -217,6 +218,16 @@ class Cloud4399Startup(CloudAppStartup):
         entry = _find(rows, ("我的即玩",), _ANYWHERE)
         if entry:
             self._click("my_game", entry, inputs)
+            return True
+        # 虚拟屏里首页只露出顶部，「我的即玩」看不到：走底部「我」→「我的游戏」
+        card = logic.find_my_games_card(rows)
+        if card:
+            self._click("my_games_card", card, inputs)
+            return True
+        me = logic.find_me_tab(rows)
+        if me:
+            self._state("lobby", "4399 云玩：从「我」进入「我的游戏」")
+            self._click("me_tab", me, inputs)
             return True
         return False
 

@@ -69,7 +69,8 @@ def choose_line(waits):
 
 def is_game_row(text):
     """「我的游戏」列表里的星穹铁道官服那一行；先锋服、版本预约等行不算。"""
-    return "星穹铁道" in text and "官服" in text
+    # 小字号下「穹」常被认错（实机读到过「星弯铁道」「星容铁道」）
+    return re.search(r"星.铁道", text) is not None and "官服" in text
 
 
 def is_my_game_page(text):
@@ -85,6 +86,29 @@ def find_game_play_button(rows):
     buttons = [row for row in rows
                if re.fullmatch(r".{0,2}云玩", row.text) and abs(_center_y(row) - _center_y(title)) <= reach]
     return min(buttons, key=lambda row: abs(_center_y(row) - _center_y(title)), default=None)
+
+
+def find_me_tab(rows):
+    """首页底部导航的「我」：要和「找游戏」在同一行，避免点到别处的单个「我」字。"""
+    nav = next((row for row in rows if row.text == "找游戏"), None)
+    if nav is None:
+        return None
+    reach = max(nav.bottom - nav.top, 20)
+    return next((row for row in rows if row.text == "我" and abs(_center_y(row) - _center_y(nav)) <= reach), None)
+
+
+def find_my_games_card(rows):
+    """「我」页面上的「我的游戏」卡片。两行排版时 OCR 会分成「我的」和「游戏」。"""
+    if not any("我的钱包" in row.text or "我的礼包" in row.text for row in rows):
+        return None
+    for row in rows:
+        if row.text == "我的游戏":
+            return row
+        if row.text == "我的" and any(
+                other.text == "游戏" and 0 <= _center_y(other) - _center_y(row) <= (row.bottom - row.top) * 2
+                and other.left < row.right and other.right > row.left for other in rows):
+            return row
+    return None
 
 
 def queue_summary(joined_text):
