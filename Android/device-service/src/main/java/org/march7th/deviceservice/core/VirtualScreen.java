@@ -63,7 +63,7 @@ final class VirtualScreen {
     /** 已经收到通知但还没取走的帧数，只在采集线程上读写。 */
     private int pending;
 
-    VirtualScreen(String name, int width, int height, int dpi, boolean destroyContent,
+    VirtualScreen(String name, int width, int height, int dpi, boolean destroyContent, boolean rotatesWithContent,
                   FrameSequencer sequencer, Handler captureHandler) throws CommandException, JSONException {
         this.name = name;
         this.width = width;
@@ -71,7 +71,8 @@ final class VirtualScreen {
         this.dpi = dpi;
         this.destroyContent = destroyContent;
         this.sequencer = sequencer;
-        this.flags = flagsFor(destroyContent, Build.VERSION.SDK_INT);
+        this.flags = rotatesWithContent ? flagsFor(destroyContent, Build.VERSION.SDK_INT)
+                : flagsFor(destroyContent, Build.VERSION.SDK_INT) & ~FLAG_ROTATES_WITH_CONTENT;
         String stage = "ShellContext";
         ShellContext context = null;
         try {

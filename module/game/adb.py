@@ -573,7 +573,10 @@ class AdbGameController(GameControllerBase):
                     ).format(width=environment.display_size[0], height=environment.display_size[1]))
                 self._display_id = 0
             else:
-                response, _ = self._call("create_display", width=RESOLUTION[0], height=RESOLUTION[1], dpi=240)
+                # 4399 游戏盒是竖屏应用，虚拟屏跟着它旋转后点击会被系统拒绝
+                options = {"rotates_with_content": False} if self.game_client.id == "m4399" else {}
+                response, _ = self._call("create_display", width=RESOLUTION[0], height=RESOLUTION[1], dpi=240,
+                                         **options)
                 self._display_id = response["display_id"]
                 self.log_debug(f"ADB 虚拟屏 display={self._display_id} size={RESOLUTION} dpi=240 "
                                f"device={self._service.client.hello.get('device')} diagnostic={response.get('diagnostic')}")

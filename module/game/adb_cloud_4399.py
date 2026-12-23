@@ -34,6 +34,24 @@ def _rotate_clockwise(image):
     return np.ascontiguousarray(np.rot90(image, k=-1))
 
 
+def _read_content(image):
+    """识别画面文字。竖屏应用只占横屏中间一条时，裁掉两侧黑边并放大两倍再识别，坐标换回原画面。"""
+    import numpy as np
+    from PIL import Image
+
+    pixels = np.asarray(image)
+    columns = np.flatnonzero((pixels[..., :3] > 24).any(axis=(0, 2)))
+    width, height = _size(image)
+    if not len(columns) or columns[-1] - columns[0] + 1 >= width * 0.6:
+        return _read_text(image)
+    left, right = int(columns[0]), int(columns[-1]) + 1
+    crop = Image.fromarray(pixels[:, left:right]).resize(((right - left) * 2, height * 2), Image.Resampling.BICUBIC)
+    if not hasattr(image, "convert"):
+        crop = np.asarray(crop)
+    return [_Text(row.text, row.left / 2 + left, row.top / 2, row.right / 2 + left, row.bottom / 2)
+            for row in _read_text(crop)]
+
+
 class Cloud4399Startup(CloudAppStartup):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -76,7 +94,7 @@ class Cloud4399Startup(CloudAppStartup):
 
         返回的是转正后的竖屏坐标，点击和滑动前要用 _input_point 换回原画面坐标。进入串流后画面本来就是正的。
         """
-        rows = _read_text(image)
+        rows = _read_content(image)
         self._screen = _size(image)
         self._turned = False
         if not logic.looks_sideways(rows):
@@ -100,6 +118,7 @@ class Cloud4399Startup(CloudAppStartup):
 
     def _click(self, action, row, inputs):
         x, y = self._input_point(*row.point)
+        log.debug(f"4399 云玩点击 {row.text} 坐标=({x:.0f}, {y:.0f}) 画面={self._screen} 横躺={self._turned}")
         super()._click(action, _Text(row.text, x, y, x, y), inputs)
 
     def _scroll_list(self, rows, inputs):

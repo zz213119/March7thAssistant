@@ -350,6 +350,8 @@ public final class DeviceService implements Watchdog.Host {
         int dpi = request.optInt("dpi", 240);
         String name = request.optString("name", "m7a-game");
         boolean destroyContent = request.optBoolean("destroy_content", true);
+        // 竖屏应用（4399 游戏盒）关掉跟随旋转，画面保持正向。
+        boolean rotatesWithContent = request.optBoolean("rotates_with_content", true);
         if (width < 64 || width > 4096 || height < 64 || height > 4096 || dpi < 72 || dpi > 640) {
             throw new CommandException(Protocol.E_BAD_REQUEST, "width and height must be 64..4096, dpi 72..640");
         }
@@ -369,7 +371,8 @@ public final class DeviceService implements Watchdog.Host {
                             "a " + current.width + "x" + current.height + "/" + current.dpi + " display already exists");
                 }
             } else {
-                current = new VirtualScreen(name, width, height, dpi, destroyContent, sequencer, captureHandler);
+                current = new VirtualScreen(name, width, height, dpi, destroyContent, rotatesWithContent,
+                        sequencer, captureHandler);
                 screen = current;
                 Logger.i("virtual display " + current.displayId + " created: " + width + "x" + height + "/" + dpi
                         + " flags=0x" + Integer.toHexString(current.flags));

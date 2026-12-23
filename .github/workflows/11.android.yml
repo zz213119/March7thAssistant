@@ -102,6 +102,16 @@ jobs:
           fi
           echo "tools=$tools_dir" >> "$GITHUB_OUTPUT"
 
+      - name: Use fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "$DEBUG_KEYSTORE_BASE64" ]]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+          fi
+
       - name: Test and build Android packages
         working-directory: Android
         env:
@@ -153,6 +163,14 @@ jobs:
               refresh=()
             fi
           done
+
+      - name: Check debug signature
+        if: ${{ !inputs.version-code && github.repository == 'zz213119/March7thAssistant' }}
+        env:
+          ANDROID_BUILD_TOOLS: ${{ steps.sdk.outputs.tools }}
+        run: |
+          "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs Android/app/build/universal/outputs/apk/debug/app-debug.apk |
+            grep -q "8c351cd272c46ee30a2c82496793aa8db5f0c7368599753a5bb397f9bf490088"
 
       - name: Upload CI packages
         if: ${{ !inputs.version-code }}
