@@ -14,7 +14,14 @@ from module.localization import tr
 from module.logger import log
 from utils.pause import RunStopRequested, pause_ctl
 
+_MAX_SCROLLS = 10
 _ANYWHERE = (0, 0, 100000, 100000)  # 游戏盒是竖屏应用，放进横屏虚拟屏后版面不固定，所以按整屏找文字
+
+
+def _size(image):
+    if hasattr(image, "convert"):  # PIL
+        return image.size
+    return image.shape[1], image.shape[0]
 
 
 def _rotate_clockwise(image):
@@ -33,6 +40,9 @@ class Cloud4399Startup(CloudAppStartup):
         self._last_queue_report = None
         self._next_queue_report = 0.0
         self._turned_logged = False
+        self._screen = (1280, 720)
+        self._scrolls = 0
+        self._next_scroll = 0.0
 
     def _begin_queue(self):
         if self.queue_deadline is not None:
@@ -66,15 +76,35 @@ class Cloud4399Startup(CloudAppStartup):
         转正后的坐标就是竖屏逻辑坐标，可以直接用于点击。进入串流后画面本来就是正的，不会走到这里。
         """
         rows = _read_text(image)
+        self._screen = _size(image)
         if not logic.looks_sideways(rows):
             return rows
-        turned = _read_text(_rotate_clockwise(image))
+        turned_image = _rotate_clockwise(image)
+        turned = _read_text(turned_image)
         if logic.has_box_text(turned) and not logic.looks_sideways(turned):
+            self._screen = _size(turned_image)
             if not self._turned_logged:
                 self._turned_logged = True
                 log.info("4399 云玩：虚拟屏画面是横躺的，按竖屏识别和点击")
             return turned
         return rows
+
+    def _scroll_list(self, rows, inputs):
+        """星穹铁道不在当前这一屏时向上滑动列表。慢速滑动并在终点停顿，避免惯性滑过头。"""
+        now = time.monotonic()
+        if now < self._next_scroll:
+            return
+        if self._scrolls >= _MAX_SCROLLS:
+            log.info(f"4399 云玩：滑动 {self._scrolls} 次仍未找到星穹铁道（summary={_ocr_summary(rows)}）")
+            raise AdbError("cloud_app_input_unconfirmed",
+                           tr("4399 云玩：在「我的游戏」里没有找到星穹铁道(官服)，请确认它在云游戏列表中"))
+        width, height = self._screen
+        x = width // 2
+        if inputs.mouse_drag(x, int(height * 0.72), x, int(height * 0.45), 0.6, 0.4) is False:
+            return
+        self._scrolls += 1
+        self._next_scroll = now + 3
+        log.info(f"4399 云玩：当前屏没有星穹铁道的云玩按钮，向下翻列表（第 {self._scrolls} 次）")
 
     def handle(self, image, inputs):
         if time.monotonic() < self.next_read:
@@ -143,11 +173,12 @@ class Cloud4399Startup(CloudAppStartup):
                 self._state("lobby", "4399 云玩：在「我的游戏」里找到星穹铁道，点击云玩")
                 self._click("start_cloud", button, inputs)
                 return True
-            tab = _find(rows, ("云游戏",), _ANYWHERE)
-            if tab:
-                self._click("cloud_tab", tab, inputs)
-            else:
-                log.debug(f"4399 云玩：我的游戏里没找到星穹铁道的云玩按钮（summary={_ocr_summary(rows)}）")
+            if not any(row.text in ("云游戏", "闪玩") for row in rows):
+                tab = _find(rows, ("即玩",), _ANYWHERE)  # 停在「全部游戏」等别的页签上
+                if tab:
+                    self._click("play_tab", tab, inputs)
+                    return True
+            self._scroll_list(rows, inputs)
             return True
 
         entry = _find(rows, ("我的即玩",), _ANYWHERE)
