@@ -99,3 +99,14 @@ def test_path_through_me_tab_to_my_games():
     me = [row("我的", 470, 290, w=40, h=18), row("游戏", 470, 310, w=40, h=18), row("我的钱包", 465, 380, w=60, h=18)]
     assert logic.find_my_games_card(me).text == "我的"
     assert logic.is_game_row("崩坏：星弯铁道(官服)")
+
+
+def test_truncated_title_in_the_narrow_list():
+    # 实机 OCR：标题被截断，看不到「官服」
+    rows = [
+        row("鸣潮(官服)-「...", 520, 200, w=110, h=18), row("←云玩", 660, 205, w=50, h=18),
+        row("崩坏：星穹铁···", 520, 328, w=120, h=18), row("←云玩", 660, 332, w=50, h=18),
+    ]
+    button = logic.find_game_play_button(rows)
+    assert button is not None and abs((button.top + button.bottom) / 2 - 332) < 1
+    assert not logic.is_game_row("崩坏：星穹铁道-先锋服")

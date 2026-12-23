@@ -68,9 +68,13 @@ def choose_line(waits):
 
 
 def is_game_row(text):
-    """「我的游戏」列表里的星穹铁道官服那一行；先锋服、版本预约等行不算。"""
-    # 小字号下「穹」常被认错（实机读到过「星弯铁道」「星容铁道」）
-    return re.search(r"星.铁道", text) is not None and "官服" in text
+    """「我的游戏」列表里的星穹铁道那一行；先锋服、版本预约等行不算。
+
+    窄屏下标题会被截成「崩坏：星穹铁···」，看不到「官服」；小字号下「穹」常被认错。
+    """
+    if any(word in text for word in ("先锋", "预约", "版本")):
+        return False
+    return re.search(r"崩坏.{0,2}星.铁", text) is not None
 
 
 def is_my_game_page(text):
@@ -78,14 +82,15 @@ def is_my_game_page(text):
 
 
 def find_game_play_button(rows):
-    """列表里星穹铁道官服那一行右侧的「云玩」按钮。"""
-    title = next((row for row in rows if is_game_row(row.text)), None)
-    if title is None:
-        return None
-    reach = max(title.bottom - title.top, 20) * 3
-    buttons = [row for row in rows
-               if re.fullmatch(r".{0,2}云玩", row.text) and abs(_center_y(row) - _center_y(title)) <= reach]
-    return min(buttons, key=lambda row: abs(_center_y(row) - _center_y(title)), default=None)
+    """列表里星穹铁道那一行右侧的「云玩」按钮；标题里带「官服」的行优先。"""
+    titles = sorted((row for row in rows if is_game_row(row.text)), key=lambda row: "官服" not in row.text)
+    for title in titles:
+        reach = max(title.bottom - title.top, 20) * 3
+        buttons = [row for row in rows
+                   if re.fullmatch(r".{0,2}云玩", row.text) and abs(_center_y(row) - _center_y(title)) <= reach]
+        if buttons:
+            return min(buttons, key=lambda row: abs(_center_y(row) - _center_y(title)))
+    return None
 
 
 def find_me_tab(rows):
