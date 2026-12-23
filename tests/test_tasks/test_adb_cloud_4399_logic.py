@@ -110,3 +110,10 @@ def test_truncated_title_in_the_narrow_list():
     button = logic.find_game_play_button(rows)
     assert button is not None and abs((button.top + button.bottom) / 2 - 332) < 1
     assert not logic.is_game_row("崩坏：星穹铁道-先锋服")
+
+
+def test_enter_button_cut_off_by_the_narrow_window():
+    # 实机：窗口占 438..843，「立即进入」只露出一小条，读到的只有「放弃」
+    rows = [row("排队成功，可进", 700, 580, w=110, h=18), row("放弃", 625, 656, w=30, h=18)]
+    assert logic.clipped_enter_point(rows, 843) == (827, 656)
+    assert logic.clipped_enter_point(rows[:1], 843) is None

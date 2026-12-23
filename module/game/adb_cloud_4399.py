@@ -34,17 +34,26 @@ def _rotate_clockwise(image):
     return np.ascontiguousarray(np.rot90(image, k=-1))
 
 
+def _content_columns(image):
+    """画面里非黑边部分的左右边界 [left, right)；整幅全黑时返回整个宽度。"""
+    import numpy as np
+
+    columns = np.flatnonzero((np.asarray(image)[..., :3] > 24).any(axis=(0, 2)))
+    if not len(columns):
+        return 0, _size(image)[0]
+    return int(columns[0]), int(columns[-1]) + 1
+
+
 def _read_content(image):
     """识别画面文字。竖屏应用只占横屏中间一条时，裁掉两侧黑边并放大两倍再识别，坐标换回原画面。"""
     import numpy as np
     from PIL import Image
 
     pixels = np.asarray(image)
-    columns = np.flatnonzero((pixels[..., :3] > 24).any(axis=(0, 2)))
     width, height = _size(image)
-    if not len(columns) or columns[-1] - columns[0] + 1 >= width * 0.6:
+    left, right = _content_columns(image)
+    if right - left >= width * 0.6:
         return _read_text(image)
-    left, right = int(columns[0]), int(columns[-1]) + 1
     crop = Image.fromarray(pixels[:, left:right]).resize(((right - left) * 2, height * 2), Image.Resampling.BICUBIC)
     if not hasattr(image, "convert"):
         crop = np.asarray(crop)
@@ -164,12 +173,24 @@ class Cloud4399Startup(CloudAppStartup):
         # 排队成功后只有 60 秒可以进入，优先级最高；超时会丢掉排位。
         if "排队成功" in text:
             enter = _find(rows, ("立即进入",), _ANYWHERE)
+            if enter is None and not self._turned:
+                point = logic.clipped_enter_point(rows, _content_columns(image)[1])
+                if point:
+                    enter = _Text("立即进入（露出部分）", *point, *point)
             if enter:
                 log.info("4399 云玩排队成功，点击立即进入")
                 if self.queue_deadline is None:
                     # 没经过排队（无需排队）也要开始检查是否已进入串流画面。
                     self.queue_deadline = time.monotonic()
                 self._click("queue_enter", enter, inputs)
+            return True
+
+        # 错过了 60 秒：点弹窗左侧的「取消」回到列表，下一轮重新点云玩排队
+        if "超时未进入" in text:
+            cancel = next((row for row in rows if row.text == "取消"), None)
+            if cancel:
+                log.info("4399 云玩：超时未进入游戏，关闭弹窗后重新排队")
+                self._click("queue_expired", cancel, inputs)
             return True
 
         waits = logic.line_waits(rows)

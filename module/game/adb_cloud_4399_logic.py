@@ -116,6 +116,17 @@ def find_my_games_card(rows):
     return None
 
 
+def clipped_enter_point(rows, content_right):
+    """排队成功弹窗比竖屏窗口宽时，「立即进入」只露出左边一小条、读不到字。
+
+    它和左边的「放弃」在同一行，返回该行最右侧露出部分的坐标；没有「放弃」时返回 None。
+    """
+    give_up = next((row for row in rows if row.text == "放弃"), None)
+    if give_up is None:
+        return None
+    return content_right - 16, _center_y(give_up)
+
+
 def queue_summary(joined_text):
     """从排队面板拼接后的文字里取「预计 N 分钟，第 M 位」；都读不到返回 None。"""
     text = re.sub(r"\s+", "", joined_text or "")
