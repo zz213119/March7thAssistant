@@ -84,3 +84,8 @@ def test_sideways_frames_are_detected():
     assert not logic.looks_sideways(upright)
     assert logic.has_box_text(upright)
     assert not logic.has_box_text([row("开始游戏", 0, 0)])
+
+
+def test_turned_point_maps_back_into_the_landscape_frame():
+    # 实机反馈：「我的即玩」在 1280x720 原画面的 (945, 640)，转正后在 (80, 945)
+    assert logic.to_frame_point(80, 945, 720) == (945, 640)

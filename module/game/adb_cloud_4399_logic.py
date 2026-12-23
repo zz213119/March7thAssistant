@@ -102,6 +102,11 @@ _KEYWORDS = ("我的即玩", "全部游戏", "云游戏", "请选择队列", "�
              "最小化排队", "云玩", "找游戏")
 
 
+def to_frame_point(x, y, frame_height):
+    """把顺时针转正后画面里的坐标换回原画面坐标。输入注入用的是原画面（横屏虚拟屏）坐标。"""
+    return y, frame_height - x
+
+
 def looks_sideways(rows):
     """游戏盒是竖屏应用：虚拟屏转向后画面是横躺的，长一点的文字框会变成竖条；也可能一个字都读不出。"""
     words = [row for row in rows if len(row.text) >= 3]

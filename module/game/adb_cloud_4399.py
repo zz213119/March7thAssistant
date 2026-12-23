@@ -8,7 +8,7 @@ import re
 import time
 
 from module.game import adb_cloud_4399_logic as logic
-from module.game.adb_cloud import CloudAppStartup, _find, _ocr_summary, _read_text
+from module.game.adb_cloud import CloudAppStartup, _Text, _find, _ocr_summary, _read_text
 from module.game.adb_transport import AdbError
 from module.localization import tr
 from module.logger import log
@@ -41,6 +41,7 @@ class Cloud4399Startup(CloudAppStartup):
         self._next_queue_report = 0.0
         self._turned_logged = False
         self._screen = (1280, 720)
+        self._turned = False
         self._scrolls = 0
         self._next_scroll = 0.0
 
@@ -73,21 +74,33 @@ class Cloud4399Startup(CloudAppStartup):
     def _read_rows(self, image):
         """识别当前画面；画面横躺时顺时针转正再识别。
 
-        转正后的坐标就是竖屏逻辑坐标，可以直接用于点击。进入串流后画面本来就是正的，不会走到这里。
+        返回的是转正后的竖屏坐标，点击和滑动前要用 _input_point 换回原画面坐标。进入串流后画面本来就是正的。
         """
         rows = _read_text(image)
         self._screen = _size(image)
+        self._turned = False
         if not logic.looks_sideways(rows):
             return rows
         turned_image = _rotate_clockwise(image)
         turned = _read_text(turned_image)
         if logic.has_box_text(turned) and not logic.looks_sideways(turned):
             self._screen = _size(turned_image)
+            self._turned = True
             if not self._turned_logged:
                 self._turned_logged = True
                 log.info("4399 云玩：虚拟屏画面是横躺的，按竖屏识别和点击")
             return turned
         return rows
+
+    def _input_point(self, x, y):
+        if not self._turned:
+            return x, y
+        # 转正后画面的宽度等于原画面高度
+        return logic.to_frame_point(x, y, self._screen[0])
+
+    def _click(self, action, row, inputs):
+        x, y = self._input_point(*row.point)
+        super()._click(action, _Text(row.text, x, y, x, y), inputs)
 
     def _scroll_list(self, rows, inputs):
         """星穹铁道不在当前这一屏时向上滑动列表。慢速滑动并在终点停顿，避免惯性滑过头。"""
@@ -100,7 +113,8 @@ class Cloud4399Startup(CloudAppStartup):
                            tr("4399 云玩：在「我的游戏」里没有找到星穹铁道(官服)，请确认它在云游戏列表中"))
         width, height = self._screen
         x = width // 2
-        if inputs.mouse_drag(x, int(height * 0.72), x, int(height * 0.45), 0.6, 0.4) is False:
+        if inputs.mouse_drag(*self._input_point(x, int(height * 0.72)), *self._input_point(x, int(height * 0.45)),
+                             0.6, 0.4) is False:
             return
         self._scrolls += 1
         self._next_scroll = now + 3
