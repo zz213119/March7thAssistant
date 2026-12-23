@@ -172,6 +172,19 @@ jobs:
           "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs Android/app/build/universal/outputs/apk/debug/app-debug.apk |
             grep -q "8c351cd272c46ee30a2c82496793aa8db5f0c7368599753a5bb397f9bf490088"
 
+      - name: Name debug APK
+        if: ${{ !inputs.version-code }}
+        run: cp Android/app/build/universal/outputs/apk/debug/app-debug.apk "March7th-4399-${{ github.run_number }}.apk"
+
+      # 单个 APK 不打包上传，手机上点开就能直接下载安装
+      - name: Upload debug APK
+        if: ${{ !inputs.version-code }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: March7th-4399-${{ github.run_number }}.apk
+          archive: false
+          if-no-files-found: error
+
       - name: Upload CI packages
         if: ${{ !inputs.version-code }}
         uses: actions/upload-artifact@v7
