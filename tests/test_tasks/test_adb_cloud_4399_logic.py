@@ -117,3 +117,10 @@ def test_enter_button_cut_off_by_the_narrow_window():
     rows = [row("排队成功，可进", 700, 580, w=110, h=18), row("放弃", 625, 656, w=30, h=18)]
     assert logic.clipped_enter_point(rows, 843) == (827, 656)
     assert logic.clipped_enter_point(rows[:1], 843) is None
+
+
+def test_loading_notice_is_not_a_login_page():
+    # 实机加载页：任务在这里被误判为需要登录
+    notice = row("因游戏自身安全机制，可能不定期需要重登账号，请大家保存好游戏账号密码！", 300, 400, w=600, h=18)
+    assert not logic.needs_login([notice, row("加载中7%", 60, 520, w=80, h=18)])
+    assert logic.needs_login([row("账号密码登录", 500, 300, w=100, h=18)])

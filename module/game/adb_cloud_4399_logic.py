@@ -127,6 +127,16 @@ def clipped_enter_point(rows, content_right):
     return content_right - 16, _center_y(give_up)
 
 
+def needs_login(rows):
+    """是否停在登录或安全验证界面。
+
+    加载页和选线路面板固定带一句提示「因游戏自身安全机制……请大家保存好游戏账号密码」，不能当成登录页。
+    """
+    words = ("账号密码", "短信验证码", "安全验证", "手机号登录")
+    return any(word in row.text for row in rows if "安全机制" not in row.text and "保存好" not in row.text
+               for word in words)
+
+
 def queue_summary(joined_text):
     """从排队面板拼接后的文字里取「预计 N 分钟，第 M 位」；都读不到返回 None。"""
     text = re.sub(r"\s+", "", joined_text or "")
