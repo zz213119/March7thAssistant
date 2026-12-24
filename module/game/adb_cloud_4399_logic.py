@@ -144,6 +144,12 @@ def find_restart_confirm(rows):
     return next((row for row in rows if row.text in ("确认", "确定")), None)
 
 
+def find_enter_prompt(rows, screen_height):
+    """标题画面底部的「点击进入」。云游戏里界面比模板小（实测约 0.8 倍），图片匹配认不出，改用文字。"""
+    return next((row for row in rows
+                 if row.text == "点击进入" and _center_y(row) > screen_height * 0.75), None)
+
+
 def queue_summary(joined_text):
     """从排队面板拼接后的文字里取「预计 N 分钟，第 M 位」；都读不到返回 None。"""
     text = re.sub(r"\s+", "", joined_text or "")

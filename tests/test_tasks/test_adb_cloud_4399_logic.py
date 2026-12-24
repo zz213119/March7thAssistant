@@ -130,3 +130,9 @@ def test_confirm_only_the_update_restart_dialog():
     button = row("确认", 620, 500, w=40, h=20)
     assert logic.find_restart_confirm([row("更新成功，游戏即将重启", 540, 420, w=200, h=20), button]) is button
     assert logic.find_restart_confirm([row("是否购买？", 540, 420, w=100, h=20), button]) is None
+
+
+def test_enter_prompt_only_near_the_bottom():
+    bottom = row("点击进入", 605, 660, w=70, h=18)
+    assert logic.find_enter_prompt([bottom], 720) is bottom
+    assert logic.find_enter_prompt([row("点击进入", 605, 200, w=70, h=18)], 720) is None

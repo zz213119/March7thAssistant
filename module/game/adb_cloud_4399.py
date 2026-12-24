@@ -172,6 +172,12 @@ class Cloud4399Startup(CloudAppStartup):
         if any(word in text for word in ("云玩时长不足", "时长不足", "时长已用尽", "时长已用完")):
             raise AdbError("cloud_time_exhausted", tr("4399 云玩时长不足，本次任务已中断，请在 4399 游戏盒中检查剩余时长"))
 
+        prompt = logic.find_enter_prompt(rows, self._screen[1])
+        if prompt:
+            log.info("4399 云玩：识别到标题画面，点击进入")
+            self._click("enter_game", prompt, inputs)
+            return True
+
         restart = logic.find_restart_confirm(rows)
         if restart:
             log.info("4399 云玩：游戏更新完成，确认重启")
