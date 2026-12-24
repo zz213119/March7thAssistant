@@ -137,6 +137,13 @@ def needs_login(rows):
                for word in words)
 
 
+def find_restart_confirm(rows):
+    """游戏内热更新完成的提示「更新成功，游戏即将重启」上的确认按钮；其他确认框一律不点。"""
+    if not any("即将重启" in row.text for row in rows):
+        return None
+    return next((row for row in rows if row.text in ("确认", "确定")), None)
+
+
 def queue_summary(joined_text):
     """从排队面板拼接后的文字里取「预计 N 分钟，第 M 位」；都读不到返回 None。"""
     text = re.sub(r"\s+", "", joined_text or "")

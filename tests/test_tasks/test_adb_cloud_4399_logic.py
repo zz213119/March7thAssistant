@@ -129,3 +129,9 @@ def test_loading_notice_is_not_a_login_page():
 def test_switch_queue_popup_confirm_button_is_cut_off():
     rows = [row("是否切换队列?", 520, 180, w=110, h=18), row("取消", 625, 448, w=30, h=18)]
     assert logic.clipped_enter_point(rows, 843, "取消") == (827, 448)
+
+
+def test_confirm_only_the_update_restart_dialog():
+    button = row("确认", 620, 500, w=40, h=20)
+    assert logic.find_restart_confirm([row("更新成功，游戏即将重启", 540, 420, w=200, h=20), button]) is button
+    assert logic.find_restart_confirm([row("是否购买？", 540, 420, w=100, h=20), button]) is None

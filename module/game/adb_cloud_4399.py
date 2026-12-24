@@ -172,6 +172,12 @@ class Cloud4399Startup(CloudAppStartup):
         if any(word in text for word in ("云玩时长不足", "时长不足", "时长已用尽", "时长已用完")):
             raise AdbError("cloud_time_exhausted", tr("4399 云玩时长不足，本次任务已中断，请在 4399 游戏盒中检查剩余时长"))
 
+        restart = logic.find_restart_confirm(rows)
+        if restart:
+            log.info("4399 云玩：游戏更新完成，确认重启")
+            self._click("game_restart", restart, inputs)
+            return True
+
         # 排队成功后只有 60 秒可以进入，优先级最高；超时会丢掉排位。
         if "排队成功" in text:
             enter = _find(rows, ("立即进入",), _ANYWHERE)

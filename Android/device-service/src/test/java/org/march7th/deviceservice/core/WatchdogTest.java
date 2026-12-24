@@ -851,6 +851,10 @@ public class WatchdogTest {
                 "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", "pkg/.Main"),
                 java.util.Arrays.asList(withUser));
 
+        assertTrue(java.util.Arrays.asList(
+                DeviceService.buildStartActivityCommand("com.m4399.gamecenter/.Main", 6, false, -1))
+                .contains("0x00800000"));
+
         String[] fallback = DeviceService.buildStartActivityCommand("pkg/.Main", 6, false, -1);
         assertEquals(java.util.Arrays.asList(
                 "cmd", "activity", "start-activity", "--display", "6",

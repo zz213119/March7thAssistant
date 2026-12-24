@@ -506,6 +506,11 @@ public final class DeviceService implements Watchdog.Host {
         }
         args.add("--display");
         args.add(Integer.toString(displayId));
+        // 4399 游戏盒跑在虚拟屏里，不在手机的最近任务里露出（FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS）。
+        if (component.startsWith("com.m4399.gamecenter/")) {
+            args.add("-f");
+            args.add("0x00800000");
+        }
         args.add("-a");
         args.add("android.intent.action.MAIN");
         args.add("-c");
