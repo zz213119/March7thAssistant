@@ -69,7 +69,7 @@ class Cloud4399Startup(CloudAppStartup):
         self._turned_logged = False
         self._screen = (1280, 720)
         self._line_seen = None  # 上一轮看到的 (线路, 纵坐标)，用来等面板滑到位
-        self._line_chosen = False
+        self._line_clicked_at = float("-inf")
         self._turned = False
         self._scrolls = 0
         self._next_scroll = 0.0
@@ -201,20 +201,12 @@ class Cloud4399Startup(CloudAppStartup):
                 self._click("queue_expired", cancel, inputs)
             return True
 
-        # 「是否切换队列」：刚由本任务选过线路时确认切换，否则保持原队列
+        # 「是否切换队列」的右半边在屏幕外，看不到要切到哪条线路：只点完整可见的「取消」
         if "是否切换队列" in text:
             cancel = next((row for row in rows if row.text == "取消"), None)
-            if cancel is None:
-                return True
-            if not self._line_chosen:
+            if cancel:
+                log.info("4399 云玩：出现切换队列弹窗，点取消")
                 self._click("switch_cancel", cancel, inputs)
-                return True
-            confirm = _find(rows, ("确认", "确定", "切换", "确认切换"), _ANYWHERE)
-            if confirm is None:
-                point = logic.clipped_enter_point(rows, _content_columns(image)[1], "取消")
-                confirm = _Text("确认切换（露出部分）", *point, *point)
-            log.info("4399 云玩：确认切换到刚选的线路")
-            self._click("switch_confirm", confirm, inputs)
             return True
 
         waits = logic.line_waits(rows)
@@ -230,7 +222,7 @@ class Cloud4399Startup(CloudAppStartup):
                 f"{name}={'未读到' if minutes is None else minutes}" for name, (_, minutes) in waits.items())
                 + f" → {choice}")
             self._line_seen = None
-            self._line_chosen = True
+            self._line_clicked_at = time.monotonic()
             self._click("select_line", waits[choice][0], inputs)
             return True
 
@@ -253,6 +245,9 @@ class Cloud4399Startup(CloudAppStartup):
 
         if logic.is_my_game_page(text):
             button = logic.find_game_play_button(rows)
+            # 刚选完线路，游戏盒要过几秒才跳转；这期间再点「云玩」会重开面板、弹出切换队列
+            if button is not None and time.monotonic() - self._line_clicked_at < 30:
+                return True
             if button is not None:
                 self._state("lobby", "4399 云玩：在「我的游戏」里找到星穹铁道，点击云玩")
                 self._click("start_cloud", button, inputs)
