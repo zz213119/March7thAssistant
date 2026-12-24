@@ -116,12 +116,12 @@ def find_my_games_card(rows):
     return None
 
 
-def clipped_enter_point(rows, content_right):
-    """排队成功弹窗比竖屏窗口宽时，「立即进入」只露出左边一小条、读不到字。
+def clipped_enter_point(rows, content_right, left_button="放弃"):
+    """排队相关弹窗比竖屏窗口宽时，右侧的绿色确认按钮只露出左边一小条、读不到字。
 
-    它和左边的「放弃」在同一行，返回该行最右侧露出部分的坐标；没有「放弃」时返回 None。
+    它和左边的按钮（left_button）在同一行，返回该行最右侧露出部分的坐标；读不到左边按钮时返回 None。
     """
-    give_up = next((row for row in rows if row.text == "放弃"), None)
+    give_up = next((row for row in rows if row.text == left_button), None)
     if give_up is None:
         return None
     return content_right - 16, _center_y(give_up)

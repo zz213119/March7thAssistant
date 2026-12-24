@@ -68,6 +68,8 @@ class Cloud4399Startup(CloudAppStartup):
         self._next_queue_report = 0.0
         self._turned_logged = False
         self._screen = (1280, 720)
+        self._line_seen = None  # 上一轮看到的 (线路, 纵坐标)，用来等面板滑到位
+        self._line_chosen = False
         self._turned = False
         self._scrolls = 0
         self._next_scroll = 0.0
@@ -193,14 +195,36 @@ class Cloud4399Startup(CloudAppStartup):
                 self._click("queue_expired", cancel, inputs)
             return True
 
+        # 「是否切换队列」：刚由本任务选过线路时确认切换，否则保持原队列
+        if "是否切换队列" in text:
+            cancel = next((row for row in rows if row.text == "取消"), None)
+            if cancel is None:
+                return True
+            if not self._line_chosen:
+                self._click("switch_cancel", cancel, inputs)
+                return True
+            confirm = _find(rows, ("确认", "确定", "切换", "确认切换"), _ANYWHERE)
+            if confirm is None:
+                point = logic.clipped_enter_point(rows, _content_columns(image)[1], "取消")
+                confirm = _Text("确认切换（露出部分）", *point, *point)
+            log.info("4399 云玩：确认切换到刚选的线路")
+            self._click("switch_confirm", confirm, inputs)
+            return True
+
         waits = logic.line_waits(rows)
         if "请选择队列" in text or len(waits) >= 2:
             choice = logic.choose_line({name: minutes for name, (_, minutes) in waits.items()})
-            if choice is None:
+            if choice is None or len(waits) < 2:
                 return True  # 等待时间还没读全，下一轮再看
+            # 面板滑出过程中坐标还在变，连续两轮位置一致才点，避免点到别的线路
+            seen, self._line_seen = self._line_seen, (choice, waits[choice][0].point[1])
+            if seen is None or seen[0] != choice or abs(seen[1] - self._line_seen[1]) > 12:
+                return True
             log.info("4399 云玩线路选择：" + "，".join(
                 f"{name}={'未读到' if minutes is None else minutes}" for name, (_, minutes) in waits.items())
                 + f" → {choice}")
+            self._line_seen = None
+            self._line_chosen = True
             self._click("select_line", waits[choice][0], inputs)
             return True
 

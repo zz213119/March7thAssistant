@@ -124,3 +124,8 @@ def test_loading_notice_is_not_a_login_page():
     notice = row("因游戏自身安全机制，可能不定期需要重登账号，请大家保存好游戏账号密码！", 300, 400, w=600, h=18)
     assert not logic.needs_login([notice, row("加载中7%", 60, 520, w=80, h=18)])
     assert logic.needs_login([row("账号密码登录", 500, 300, w=100, h=18)])
+
+
+def test_switch_queue_popup_confirm_button_is_cut_off():
+    rows = [row("是否切换队列?", 520, 180, w=110, h=18), row("取消", 625, 448, w=30, h=18)]
+    assert logic.clipped_enter_point(rows, 843, "取消") == (827, 448)
