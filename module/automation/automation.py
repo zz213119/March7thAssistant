@@ -373,6 +373,9 @@ class Automation(metaclass=SingletonMeta):
         target = profile.resolve_image_path(target)
         if profile.name == "touch_720":
             scale_range = None
+            # 4399 云玩画面经过串流和拉伸偏糊，「获得物品」标题实测只有 0.87；其他画面约 0.4，放宽不会误判
+            if threshold and target.endswith("screen/item_reward.png") and getattr(cfg, "adb_game_client", None) == "m4399":
+                threshold = min(threshold, 0.84)
         try:
             if cacheable and target in self.img_cache:
                 mask = self.img_cache[target]['mask']
