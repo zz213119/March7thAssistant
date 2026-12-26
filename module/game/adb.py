@@ -67,6 +67,8 @@ def _pixel_crop(crop):
 
 
 class AdbGameController(GameControllerBase):
+    _layout_mode = None  # 4399 云玩最近一帧的画面换算方式
+
     def __init__(self, cfg, logger=None):
         super().__init__(logger=logger)
         self.cfg = cfg
@@ -990,6 +992,8 @@ class AdbGameController(GameControllerBase):
             if command == "tap":
                 params["duration_ms"] = self._tap_ms
                 timeout += self._tap_ms / 1000
+            if self._layout_mode is not None:
+                params = self._to_device_params(params)
             try:
                 if action == "up":
                     # SDK 迁移或手动登录期间也要允许结束已经按下的触点。
@@ -1131,6 +1135,11 @@ class AdbGameController(GameControllerBase):
         bypass_failure=False,
         allow_stale=False,
     ):
+        # 4399 云玩画面要先换算成 16:9 再裁剪，所以向设备端取整帧；异常现场帧保留原样便于排查
+        requested = pixels
+        adapt = not bypass_failure and self.game_client.id == "m4399"
+        if adapt:
+            pixels = (0, 0, *RESOLUTION)
         min_seq = max(min_seq, self._min_seq if after_input else 0,
                       self._frame_seq + 1 if fresh else (0 if allow_stale else self._frame_seq))
         params = {} if self._input_ns is None or not after_input else {"after_ns": self._input_ns}
@@ -1193,7 +1202,36 @@ class AdbGameController(GameControllerBase):
             return False
         if deadline is not None and now >= deadline:
             return False
-        return seq, Image.frombytes("RGB", pixels[2:], bytes(payload))
+        image = Image.frombytes("RGB", pixels[2:], bytes(payload))
+        if adapt:
+            image = self._adapt_cloud_frame(image, requested)
+        return seq, image
+
+    def _to_device_params(self, params):
+        """调用方给的是换算后画面的坐标，注入前换回虚拟屏坐标。"""
+        from module.game import adb_cloud_4399_layout as layout
+
+        mode = self._layout_mode
+        params = dict(params)
+        if "x" in params:
+            params["x"], params["y"] = layout.to_device(params["x"], params["y"], mode)
+        if "points" in params:
+            params["points"] = [list(layout.to_device(x, y, mode)) for x, y in params["points"]]
+        return params
+
+    def _adapt_cloud_frame(self, image, pixels):
+        import numpy as np
+
+        from module.game import adb_cloud_4399_layout as layout
+
+        converted, mode = layout.convert(np.asarray(image))
+        if mode != self._layout_mode:
+            self.log_debug(f"4399 云玩画面换算模式: {mode}")
+        self._layout_mode = mode
+        if mode is not None:
+            image = Image.fromarray(converted)
+        x, y, width, height = pixels
+        return image if (x, y, width, height) == (0, 0, *RESOLUTION) else image.crop((x, y, x + width, y + height))
 
     def _capture_emulator(self, pixels):
         # S1 的 ImageReader 只接虚拟屏。screencap 在输入应答之后才启动，

@@ -109,7 +109,7 @@
     {
         "name": "委托",
         "id": "dispatch",
-        "image_path": "./assets/touch_720/images/screen/dispatch.png",
+        "image_path": ["./assets/touch_720/images/screen/dispatch.png", "./assets/touch_720/images/4399/dispatch.png"],
         "actions": [
             {
                 "target_screen": "menu",
@@ -122,7 +122,7 @@
     {
         "name": "邮箱",
         "id": "mail",
-        "image_path": "./assets/touch_720/images/screen/mail.png",
+        "image_path": ["./assets/touch_720/images/screen/mail.png", "./assets/touch_720/images/4399/mail.png"],
         "actions": [
             {
                 "target_screen": "menu",
