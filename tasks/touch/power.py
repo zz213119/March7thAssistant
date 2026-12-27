@@ -25,7 +25,8 @@ from tasks.base.list_drag import changed_ratio, drag_list
 from tasks.base.task_steps import FATAL_GAME_ERRORS, GameRecoveryError
 from tasks.power.instance import Instance, TeamPresetUnavailable
 from tasks.power.battle import (
-    battle_speed_visible, ensure_double_speed, classify_combat_button as classify_auto_button,
+    CLOUD_PAUSE_TEMPLATE, battle_speed_visible, ensure_double_speed, is_cloud_box,
+    classify_combat_button as classify_auto_button,
 )
 from tasks.power.policy import (
     remaining_plan,
@@ -888,7 +889,9 @@ def _iron_tomb_tutorial_step():
 
 
 def _battle_hud():
-    if auto.find_element(f"{IMAGES}/pause.png", "image", 0.86, crop=BATTLE_CONTROLS):
+    if (auto.find_element(f"{IMAGES}/pause.png", "image", 0.86, crop=BATTLE_CONTROLS)
+            or (is_cloud_box() and auto.find_element(CLOUD_PAUSE_TEMPLATE, "image", 0.86, take_screenshot=False,
+                                                     crop=BATTLE_CONTROLS))):
         # 裁剪范围内原生 720p 图标的相对位置。
         pixels = np.asarray(auto.screenshot.convert("RGB"))[2:38, 3:73]
         return True, classify_auto_button(pixels)

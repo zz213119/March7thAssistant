@@ -8,10 +8,24 @@ SPEED_BUTTON = (0.805, 0.018, 0.092, 0.062)
 SPEED_TEMPLATE = "./assets/images/purefiction/battle_speed.png"
 SPEED_SCALES = (0.58, 1.05)
 TOUCH_PAUSE_TEMPLATE = "./assets/touch_720/images/power/pause.png"
+# 4399 云玩里实测战斗右上角是星形菜单键，不是「||」
+CLOUD_PAUSE_TEMPLATE = "./assets/touch_720/images/4399/pause.png"
 
 
-def classify_combat_button(pixels):
+def _border_thresholds():
+    """开关边框的最低亮度和突出度。4399 云玩流畅画质下边框偏暗（实测开启时亮度约 80、突出 31）。"""
+    return (70, 25) if is_cloud_box() else (96, 35)
+
+
+def is_cloud_box():
+    from module.config import cfg
+
+    return getattr(cfg, "adb_game_client", None) == "m4399"
+
+
+def classify_combat_button(pixels, thresholds=None):
     """按战斗开关上下亮边框判断状态；不完整的边框返回未知。"""
+    min_luma, min_prominence = thresholds or _border_thresholds()
     if pixels.shape != (36, 70, 3):
         return None
     luma = cv2.cvtColor(pixels, cv2.COLOR_RGB2YUV)[:, :, 0]
@@ -26,7 +40,7 @@ def classify_combat_button(pixels):
         if rows[index] > rows[index - 1]:
             while end + 1 < len(rows) and rows[end + 1] == rows[index]:
                 end += 1
-            if end + 1 < len(rows) and rows[end] > rows[end + 1] and rows[index] >= 96:
+            if end + 1 < len(rows) and rows[end] > rows[end + 1] and rows[index] >= min_luma:
                 candidates.append((index + end) // 2)
         index = end + 1
 
@@ -44,7 +58,7 @@ def classify_combat_button(pixels):
         while right + 1 < len(rows) and rows[right + 1] <= rows[peak]:
             right += 1
         prominence = rows[peak] - max(rows[left:peak + 1].min(), rows[peak:right + 1].min())
-        if prominence < 35:
+        if prominence < min_prominence:
             continue
         half = rows[peak] - prominence / 2
         left = right = peak
@@ -90,6 +104,10 @@ def _ensure_touch_double_speed(auto):
     # 用同一帧确认战斗控件仍然可见，技能动画遮住 HUD 时不点击。
     controls = cv2.cvtColor(pixels[20:62, 1110:1250], cv2.COLOR_RGB2BGR)
     score = cv2.minMaxLoc(cv2.matchTemplate(controls, pause, cv2.TM_CCOEFF_NORMED))[1]
+    if score < 0.86 and is_cloud_box():
+        star = ImageUtils.read_image(CLOUD_PAUSE_TEMPLATE)
+        if star is not None:
+            score = cv2.minMaxLoc(cv2.matchTemplate(controls, star, cv2.TM_CCOEFF_NORMED))[1]
     speed = pixels[22:58, 1029:1099]
     if score < 0.86 or _double_speed_score(cv2.cvtColor(speed, cv2.COLOR_RGB2BGR), arrows) < 0.83:
         return False

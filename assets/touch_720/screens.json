@@ -135,7 +135,7 @@
     {
         "name": "无名勋礼-奖励",
         "id": "pass1",
-        "image_path": "./assets/touch_720/images/screen/pass1.png",
+        "image_path": ["./assets/touch_720/images/screen/pass1.png", "./assets/touch_720/images/4399/pass1.png"],
         "actions": [
             {
                 "target_screen": "menu",
@@ -154,7 +154,7 @@
     {
         "name": "无名勋礼-任务",
         "id": "pass2",
-        "image_path": "./assets/touch_720/images/screen/pass2.png",
+        "image_path": ["./assets/touch_720/images/screen/pass2.png", "./assets/touch_720/images/4399/pass2.png"],
         "actions": [
             {
                 "target_screen": "menu",
@@ -188,7 +188,8 @@
         "id": "calyx",
         "image_path": [
             "./assets/touch_720/images/screen/calyx.png",
-            "./assets/touch_720/images/screen/calyx_audition.png"
+            "./assets/touch_720/images/screen/calyx_audition.png",
+            "./assets/touch_720/images/4399/calyx.png"
         ],
         "text_fallback": [
             {"instance_types": ["拟造花萼（金）", "拟造花萼（赤）"], "include": true, "crop": [802, 70, 1233, 116]},
@@ -227,7 +228,7 @@
     {
         "name": "侵蚀隧洞",
         "id": "cavern",
-        "image_path": "./assets/touch_720/images/screen/cavern.png",
+        "image_path": ["./assets/touch_720/images/screen/cavern.png", "./assets/touch_720/images/4399/cavern.png"],
         "text_fallback": [
             {"instance_types": ["侵蚀隧洞"], "include": true, "crop": [802, 70, 1233, 116]},
             {"text": "挑战", "crop": [984, 632, 1165, 683]}
