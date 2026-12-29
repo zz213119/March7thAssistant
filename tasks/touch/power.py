@@ -63,6 +63,8 @@ ECHO_PRACTICE_NOTICE = (410 / 1920, 493 / 1080, 1100 / 1920, 69 / 1080)
 DIALOG_CONFIRM = (990 / 1920, 665 / 1080, 460 / 1920, 80 / 1080)
 POWER_VALUE = (1555 / 1920, 32 / 1080, 143 / 1920, 45 / 1080)
 INSTANCE_TITLE = (1204 / 1920, 105 / 1080, 645 / 1920, 68 / 1080)
+# 4399 云玩 20:9 画面按 edges 拼接后，右侧详情页标题左缘约在 x=690，原框(x=803起)会切掉副本名。
+CLOUD_INSTANCE_TITLE = (1000 / 1920, 105 / 1080, 850 / 1920, 68 / 1080)
 ORNAMENT_TITLE = (755 / 1920, 111 / 1080, 576 / 1920, 59 / 1080)
 WAVE_COUNT = (1455 / 1920, 810 / 1080, 175 / 1920, 50 / 1080)
 CHALLENGE = (1392 / 1920, 950 / 1080, 461 / 1920, 76 / 1080)
@@ -356,7 +358,9 @@ def _enter_instance(instance_type, name):
     _click_instance_entry(instance_type, name)
     instance_screen, _, _ = INSTANCES[instance_type]
     title = get_raw_instance_names()[instance_type][name] if instance_type == CRIMSON_CALYX else name
-    crop = ORNAMENT_TITLE if instance_type == ORNAMENT else INSTANCE_TITLE
+    crop = ORNAMENT_TITLE if instance_type == ORNAMENT else (
+        CLOUD_INSTANCE_TITLE if is_cloud_box() else INSTANCE_TITLE
+    )
 
     clock = _instance_entry_clock()
     deadline = clock.monotonic() + ENTRY_TIMEOUT
