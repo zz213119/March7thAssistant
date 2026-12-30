@@ -352,7 +352,7 @@ def test_stop_arriving_during_game_exit_diagnostics_remains_a_user_stop(adb, s1,
     assert not any(request["cmd"] == "tap" for request in s1.requests)
 
 
-@pytest.mark.parametrize("client_name", ["cn", "cloud", "bilibili", "global"])
+@pytest.mark.parametrize("client_name", ["cn", "cloud", "bilibili", "global", "m4399"])
 def test_selected_android_app_owns_probe_launch_status_and_stop(adb, s1, monkeypatch, client_name):
     controller, fake = adb
     controller.cfg.adb_game_client = client_name
@@ -365,6 +365,12 @@ def test_selected_android_app_owns_probe_launch_status_and_stop(adb, s1, monkeyp
 
     controller.start_game_process()
     assert controller._environment.game_installed
+    display = next(request for request in s1.requests if request["cmd"] == "create_display")
+    if client_name == "m4399":
+        assert display["rotates_with_content"] is False
+        assert display["keep_display_awake"] is True
+    else:
+        assert "keep_display_awake" not in display
     dog = next(request for request in s1.requests if request["cmd"] == "watchdog")
     assert dog["package"] == client.package
     assert dog["main_activity"] == client.main_activities[0]
@@ -379,6 +385,37 @@ def test_selected_android_app_owns_probe_launch_status_and_stop(adb, s1, monkeyp
     shell.assert_called_with(f"pidof {client.package} || true")
     controller.stop_game()
     assert next(request for request in s1.requests if request["cmd"] == "stop_app")["package"] == client.package
+
+
+@pytest.mark.parametrize("status", [
+    {"group_id": 2, "wake_lock": True, "user_activity": True},
+    {"group_id": 2, "wake_lock": False, "user_activity": True},
+    {"group_id": 0, "wake_lock": False, "user_activity": False},
+    None,  # 旧设备服务忽略可选参数
+])
+def test_4399_app_session_requests_keep_alive_once_and_reports_actual_support(status):
+    cfg = SimpleNamespace(ui_profile="touch_720", adb_tap_ms=50, adb_game_client="m4399")
+    logger = Mock()
+    controller = backend.AdbGameController(cfg, logger=logger)
+    response = {"display_id": 8}
+    if status is not None:
+        response["display_keep_alive"] = status
+    session = Mock()
+    session.client.hello = {}
+    session.request.return_value = response, b""
+    controller.attach_virtual_session(
+        transport.AdbEnvironment(None, transport.AdbDevice("android", "device", "iQOO"), 36, "16", "physical", (0, 0), True),
+        session,
+    )
+    assert controller.prepare_display() == controller.prepare_display() == 8
+    session.request.assert_called_once_with("create_display", width=1280, height=720, dpi=240,
+                                            rotates_with_content=False, keep_display_awake=True)
+    if status and status["user_activity"]:
+        assert f"亮屏锁={status['wake_lock']}" in logger.info.call_args.args[0]
+        logger.warning.assert_not_called()
+    else:
+        logger.warning.assert_called_once()
+        logger.info.assert_not_called()
 
 
 @pytest.mark.parametrize(("client_name", "installed", "expected", "others"), [

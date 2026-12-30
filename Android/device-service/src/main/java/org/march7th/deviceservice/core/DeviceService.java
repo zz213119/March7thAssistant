@@ -81,6 +81,7 @@ public final class DeviceService implements Watchdog.Host {
     private final ArrayDeque<JSONObject> eventLog = new ArrayDeque<>();
     private long eventSeq;
     private volatile VirtualScreen screen;
+    private volatile DisplayKeepAlive displayKeepAlive; // 在 displayLock 内启停
     private volatile Watchdog watchdog;
     private final DisplayFocusRecovery focusRecovery = new DisplayFocusRecovery();
     private final SdkExitRecovery sdkExitRecovery = new SdkExitRecovery();
@@ -133,6 +134,7 @@ public final class DeviceService implements Watchdog.Host {
                 return;
             }
             closed = true;
+            stopDisplayKeepAlive();
         }
         sideEffects.stopAutoWake();
         Watchdog dog = watchdog;
@@ -205,7 +207,9 @@ public final class DeviceService implements Watchdog.Host {
                 case "screen_power":
                     return new Message(screenPower(header));
                 case "keep_awake":
-                    sideEffects.setKeepAwake(header.getBoolean("on"));
+                    boolean on = header.getBoolean("on");
+                    if (!on) stopDisplayKeepAlive();
+                    sideEffects.setKeepAwake(on);
                     return new Message(Message.ok(header).put("keep_awake", sideEffects.keepAwakeStatus()));
                 case "wake":
                     return new Message(wake(header));
@@ -214,6 +218,7 @@ public final class DeviceService implements Watchdog.Host {
                 case "shutdown":
                     Logger.i("shutdown requested by session " + session.id);
                     shutdownRequested = true;
+                    stopDisplayKeepAlive();
                     sideEffects.stopAutoWake();
                     return new Message(Message.ok(header));
                 default:
@@ -329,6 +334,7 @@ public final class DeviceService implements Watchdog.Host {
         }
         power.put("panel_off", sideEffects.panelOff());
         power.put("keep_awake", sideEffects.keepAwakeStatus());
+        describeDisplayKeepAlive(power);
         out.put("power", power);
         Watchdog dog = watchdog;
         out.put("watchdog", dog == null ? new JSONObject().put("enabled", false) : dog.describe());
@@ -384,8 +390,29 @@ public final class DeviceService implements Watchdog.Host {
             out.put("dpi", current.dpi);
             out.put("flags", current.flags);
             out.put("diagnostic", current.diagnostics());
+            if (request.optBoolean("keep_display_awake", false) && !shutdownRequested) {
+                if (displayKeepAlive == null) {
+                    displayKeepAlive = new DisplayKeepAlive(current.displayId);
+                    displayKeepAlive.start();
+                }
+                describeDisplayKeepAlive(out);
+            }
             out.put("existing", existing);
             return out;
+        }
+    }
+
+    private void describeDisplayKeepAlive(JSONObject out) throws JSONException {
+        DisplayKeepAlive keep = displayKeepAlive;
+        if (keep != null) out.put("display_keep_alive", keep.status());
+    }
+
+    private void stopDisplayKeepAlive() {
+        synchronized (displayLock) {
+            if (displayKeepAlive != null) {
+                displayKeepAlive.close();
+                displayKeepAlive = null;
+            }
         }
     }
 
@@ -395,6 +422,7 @@ public final class DeviceService implements Watchdog.Host {
             if (current == null) {
                 return;
             }
+            stopDisplayKeepAlive();
             synchronized (injector) {
                 injector.cancelAll(-1, current.displayId);
                 screen = null;
@@ -1126,6 +1154,7 @@ public final class DeviceService implements Watchdog.Host {
         long deadline = now + timeout;
         out.put("device_ms", now);
         out.put("display_now", current.diagnostics());
+        describeDisplayKeepAlive(out);
         out.put("frame", describeFrame(current));
         JSONObject dogState = dog.describe();
         StartupDiagnostics.collect(out, dogState, current.displayId, deadline);

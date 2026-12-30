@@ -82,7 +82,7 @@ public class PowerControlTest {
         Android12PowerManager pm = new Android12PowerManager();
         Method ua = PowerControl.resolveUserActivity(Android12PowerManager.class);
         assertEquals(4, ua.getParameterTypes().length);
-        PowerControl.invokeUserActivity(pm, ua, 12345L, 1);
+        PowerControl.invokeUserActivity(pm, ua, PowerControl.DEFAULT_DISPLAY, 12345L, 1);
         assertEquals(0, pm.displayId);
         assertEquals(12345L, pm.time);
         assertEquals(0, pm.event);
@@ -102,7 +102,7 @@ public class PowerControlTest {
         Android10PowerManager pm = new Android10PowerManager();
         Method ua = PowerControl.resolveUserActivity(Android10PowerManager.class);
         assertEquals(3, ua.getParameterTypes().length);
-        PowerControl.invokeUserActivity(pm, ua, 5555L, 0);
+        PowerControl.invokeUserActivity(pm, ua, PowerControl.DEFAULT_DISPLAY, 5555L, 0);
         assertEquals(5555L, pm.time);
         assertEquals(0, pm.event);
         assertEquals(0, pm.flags);
@@ -113,6 +113,19 @@ public class PowerControlTest {
         assertEquals(9999L, pm.time);
         assertEquals("m7a:keep_awake", pm.wakeDetails);
         assertEquals("com.android.shell", pm.wakePackage);
+    }
+
+    @Test
+    public void virtualDisplayActivityNeverFallsBackToTheDefaultScreen() throws Exception {
+        Android12PowerManager pm = new Android12PowerManager();
+        PowerControl.invokeUserActivity(pm, PowerControl.resolveUserActivity(pm.getClass()), 8, 12345L, 0);
+        assertEquals(8, pm.displayId);
+        assertEquals(12345L, pm.time);
+        assertEquals(0, pm.flags);
+        Android10PowerManager legacy = new Android10PowerManager();
+        Method ua = PowerControl.resolveUserActivity(legacy.getClass());
+        assertThrows(NoSuchMethodException.class, () -> PowerControl.invokeUserActivity(legacy, ua, 8, 5555L, 0));
+        assertEquals(-1, legacy.time);
     }
 
     @Test

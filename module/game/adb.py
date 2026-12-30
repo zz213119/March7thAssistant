@@ -576,10 +576,19 @@ class AdbGameController(GameControllerBase):
                 self._display_id = 0
             else:
                 # 4399 游戏盒是竖屏应用，虚拟屏跟着它旋转后点击会被系统拒绝
-                options = {"rotates_with_content": False} if self.game_client.id == "m4399" else {}
+                options = {}
+                if self.game_client.id == "m4399":
+                    options = {"rotates_with_content": False, "keep_display_awake": True}
                 response, _ = self._call("create_display", width=RESOLUTION[0], height=RESOLUTION[1], dpi=240,
                                          **options)
                 self._display_id = response["display_id"]
+                if options.get("keep_display_awake"):
+                    status = response.get("display_keep_alive")
+                    if status and (status.get("wake_lock") or status.get("user_activity")):
+                        self.log_info(f"4399 虚拟屏保活 display={self._display_id} group={status.get('group_id')} "
+                                      f"亮屏锁={status.get('wake_lock')} 活动刷新={status.get('user_activity')}")
+                    else:
+                        self.log_warning("4399 虚拟屏无法单独保活，任务继续运行，请避免锁屏")
                 self.log_debug(f"ADB 虚拟屏 display={self._display_id} size={RESOLUTION} dpi=240 "
                                f"device={self._service.client.hello.get('device')} diagnostic={response.get('diagnostic')}")
             return self._display_id

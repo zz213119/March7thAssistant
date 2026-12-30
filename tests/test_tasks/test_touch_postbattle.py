@@ -364,6 +364,81 @@ def test_persistent_frame_timeout_keeps_the_original_error_and_settlement(postba
     power.save_reading.assert_called_once_with(game.cfg, "overview_power", 0)
 
 
+@pytest.fixture
+def cloud_exit(postbattle, monkeypatch):
+    game = postbattle("frames-unavailable")
+    game.cfg.adb_game_client = "m4399"
+    game.cfg.echo_of_war_enable = game.cfg.reward_redemption_code_enable = False
+    game.cfg.reward_enable = True
+    # 90 点开拓力按 8 + 1 分批，第一批确认后必须先退出再进本。
+    game.cfg.power_plan = [[power.GOLDEN_CALYX, "回忆之蕾", 9]]
+    game.cfg.power_plan_keep = game.cfg.power_plan_continue = False
+    game.cfg.instance_names_challenge_count[power.GOLDEN_CALYX] = 8
+    monkeypatch.setattr(task_steps, "cfg", game.cfg)
+    monkeypatch.setattr(task_steps, "time", power.time)
+    monkeypatch.setattr(rewards, "claim", Mock(return_value=True))
+    return game
+
+
+def test_4399_exit_allows_late_frame_loss_and_resumes_on_a_new_frame(cloud_exit):
+    game = cloud_exit
+    game.page = "unknown"
+    game.later(30, "result")
+    game.later(73, "main")
+    assert power._exit_result("calyx") == "main"
+    assert game.screen.current_screen == "main"
+    assert len(game.inputs) == len(taps(game, "result")) == 1
+    assert game.now - taps(game, "result")[0] > 40
+    assert any("战后退出画面已恢复" in args[0] for args, _ in game.logger.info.call_args_list)
+
+
+@pytest.mark.parametrize("outer_limit", [None, 12])
+def test_4399_exit_exhaustion_stops_power_without_reentering_or_losing_waves(cloud_exit, outer_limit):
+    game = cloud_exit
+    start = game.now
+    summary = Mock()
+    with limit_input_deadline(start + outer_limit if outer_limit else None):
+        assert power.run(on_summary=summary) is False
+    limit = outer_limit or power.CLOUD_EXIT_FRAME_TIMEOUT
+    assert limit <= game.now - start < limit + 2
+    assert game.started == len(game.inputs) == 1
+    game.cfg.set_value.assert_called_once_with("power_plan", [[power.GOLDEN_CALYX, "回忆之蕾", 1]])
+    power.save_reading.assert_called_once_with(game.cfg, "overview_power", 10)
+    summary.assert_not_called()
+    assert any("胜利已结算" in args[0] and "仍未恢复" in args[0] for args, _ in game.logger.error.call_args_list)
+
+
+def test_4399_intermittent_frames_cannot_extend_exit_twice(cloud_exit):
+    game = cloud_exit
+    start = game.now
+    game.later(25, "unknown")
+    game.later(32, "loading")
+    assert power.run() is False
+    assert any(page == "unknown" for _, page, *_ in game.frames)
+    assert 60 <= game.now - start < 62
+    assert game.started == len(game.inputs) == 1
+
+
+@pytest.mark.parametrize("recover_at, reward_ok, daily_ok", [
+    (65, True, True), (80, False, True), (None, False, False),
+])
+def test_4399_routine_rechecks_main_before_each_remaining_step(cloud_exit, recover_at, reward_ok, daily_ok):
+    game = cloud_exit
+    if recover_at is not None:
+        game.later(recover_at, "main")
+    steps = []
+    assert rewards.routine(on_step=lambda *event: steps.append(event)) is False
+    assert steps[-6:] == [
+        ("清体力", "started", None), ("清体力", "failed", None),
+        ("日常领奖", "started", None), ("日常领奖", "succeeded" if reward_ok else "failed", None),
+        ("每日实训", "started", None), ("每日实训", "succeeded" if daily_ok else "failed", None),
+    ]
+    assert rewards.claim.call_count == int(reward_ok)
+    assert rewards.daily.run.call_count == int(daily_ok)
+    assert game.started == len(game.inputs) == 1
+    assert 60 <= game.now - 100 < 95
+
+
 def test_each_new_complete_frame_resets_the_continuous_frame_error_window(postbattle):
     game = postbattle()
     original = game.auto.take_screenshot

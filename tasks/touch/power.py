@@ -24,7 +24,7 @@ from module.ocr import ocr
 from module.screen import screen
 from module.screen.screen import TOUCH_POPUPS
 from tasks.base.list_drag import changed_ratio, drag_list
-from tasks.base.task_steps import FATAL_GAME_ERRORS, GameRecoveryError
+from tasks.base.task_steps import FATAL_GAME_ERRORS, TRANSIENT_FRAME_ERRORS, GameRecoveryError, is_4399_frame_error
 from tasks.power.instance import Instance, TeamPresetUnavailable
 from tasks.power.battle import (
     CLOUD_PAUSE_TEMPLATE, battle_speed_visible, ensure_double_speed, is_cloud_box,
@@ -60,6 +60,7 @@ INSTANCE_SEARCH_TIMEOUT = 180
 # 超过看门狗 10 秒停帧阈值，允许短暂卡顿恢复并触发一次虚拟屏焦点恢复与诊断取证。
 SCREENSHOT_TIMEOUT = 15
 EXIT_RESULT_TIMEOUT = 60
+CLOUD_EXIT_FRAME_TIMEOUT = 60
 ECHO_REWARDS = (884 / 1920, 327 / 1080, 101 / 1920, 60 / 1080)
 ECHO_PRACTICE_NOTICE = (410 / 1920, 493 / 1080, 1100 / 1920, 69 / 1080)
 DIALOG_CONFIRM = (990 / 1920, 665 / 1080, 460 / 1920, 80 / 1080)
@@ -79,7 +80,6 @@ REPEAT = (1180 / 1920, 911 / 1080, 290 / 1920, 74 / 1080)
 EXIT = (414 / 1920, 906 / 1080, 1075 / 1920, 87 / 1080)
 DIALOG = (259 / 1920, 226 / 1080, 1399 / 1920, 505 / 1080)
 SUPPLEMENT_CANCEL = (474 / 1920, 740 / 1080, 450 / 1920, 79 / 1080)
-TRANSIENT_FRAME_ERRORS = ("frame_clock_unavailable", "frame_timeout")
 DEFEAT_TITLES = ("挑战失败", "战斗失败")
 DEFEAT_CONTINUE = (480 / 1280, 635 / 720, 320 / 1280, 65 / 720)
 IRON_TOMB_TUTORIAL_1 = (600 / 1280, 15 / 720, 450 / 1280, 210 / 720)
@@ -706,9 +706,12 @@ def _exit_result(instance_screen):
     last_state = None
     saw_stale_exit = False
     frame_error_since = None
-    with limit_input_deadline(time.monotonic() + EXIT_RESULT_TIMEOUT):
-        deadline = input_deadline.get()
-        while True:
+    exit_deadline = time.monotonic() + EXIT_RESULT_TIMEOUT
+    extended = False
+    next_warning = 0.0
+    while True:
+        with limit_input_deadline(exit_deadline):
+            deadline = input_deadline.get()
             pause_ctl.check_stop()
             if input_deadline_reached(time.monotonic()):
                 break
@@ -716,12 +719,13 @@ def _exit_result(instance_screen):
             try:
                 with screenshot_retry_timeout(min(5.0, max(0.0, deadline - time.monotonic()))):
                     auto.take_screenshot()
+                    if extended and frame_error_since is not None:
+                        log.info(f"4399 战后退出画面已恢复，等待了 {time.monotonic() - frame_error_since:.1f} 秒")
                     frame_error_since = None
                     target = next((target for target in (instance_screen, "guide3", "main")
                                    if _check_screen_on_frame(target)), None)
                     popup = None
                     if target:
-                        frame_error_since = None
                         time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
                         pause_ctl.check_stop()
                         # 历战余响会先闪回副本页，再延迟弹出掉落的光锥。
@@ -782,14 +786,28 @@ def _exit_result(instance_screen):
                     raise
                 if frame_error_since is None:
                     frame_error_since = frame_started
-                log.warning(f"暂时无法取得战后退出画面，等待恢复：{error}")
-                if time.monotonic() - frame_error_since >= 15:
-                    raise
+                now = time.monotonic()
+                if is_4399_frame_error(cfg, error):
+                    # 锁屏可能发生在退出途中。只给首次停帧补足一次唤醒时间，间歇来帧不再续期。
+                    if not extended:
+                        exit_deadline = max(exit_deadline, frame_started + CLOUD_EXIT_FRAME_TIMEOUT)
+                        extended = True
+                    if now >= next_warning:
+                        log.warning(f"4399 暂时无法取得战后退出画面，等待恢复"
+                                    f"（已等 {now - frame_error_since:.1f} 秒，{error.code}）：{error}")
+                        next_warning = now + 5
+                else:
+                    log.warning(f"暂时无法取得战后退出画面，等待恢复：{error}")
+                    if now - frame_error_since >= 15:
+                        raise
             except FATAL_GAME_ERRORS:
                 raise
             except Exception as error:
                 log.warning(f"战后退出暂未确认，等待新画面：{error}")
             time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
+    if extended and frame_error_since is not None:
+        raise PowerError(f"4399 胜利已结算，战后退出画面等待 {time.monotonic() - frame_error_since:.1f} 秒仍未恢复，"
+                         "停止本次副本任务，请检查手机是否锁屏")
     if last_state == "lightcone_reward":
         raise PowerError("胜利已结算，光锥展示页未能关闭，退出待核对")
     if saw_stale_exit and not attempts["result"]:

@@ -313,10 +313,19 @@ final class SystemApis {
         return (int[]) global.getClass().getMethod("getDisplayIds").invoke(global);
     }
 
+    private static Object rawDisplayInfo(int displayId) throws ReflectiveOperationException {
+        Object global = displayManagerGlobal();
+        return global.getClass().getMethod("getDisplayInfo", int.class).invoke(global, displayId);
+    }
+
+    static int displayGroupId(int displayId) throws ReflectiveOperationException {
+        Object info = rawDisplayInfo(displayId);
+        return info == null ? -1 : intField(info, "displayGroupId");
+    }
+
     /** 读一个显示器的逻辑尺寸等信息，显示器不存在时返回 null。 */
     static JSONObject displayInfo(int displayId) throws ReflectiveOperationException, JSONException {
-        Object global = displayManagerGlobal();
-        Object info = global.getClass().getMethod("getDisplayInfo", int.class).invoke(global, displayId);
+        Object info = rawDisplayInfo(displayId);
         if (info == null) {
             return null;
         }
@@ -491,7 +500,11 @@ final class SystemApis {
      * Android 10、11 回退 3 参签名 userActivity(time, event, flags)。
      */
     static void userActivity(int flags) throws ReflectiveOperationException {
-        PowerControl.invokeUserActivity(powerManager(), userActivityMethod(), SystemClock.uptimeMillis(), flags);
+        userActivity(PowerControl.DEFAULT_DISPLAY, flags);
+    }
+
+    static void userActivity(int displayId, int flags) throws ReflectiveOperationException {
+        PowerControl.invokeUserActivity(powerManager(), userActivityMethod(), displayId, SystemClock.uptimeMillis(), flags);
     }
 
     /**

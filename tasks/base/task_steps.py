@@ -1,12 +1,13 @@
 from contextlib import contextmanager
 import sys
+import time
 
 from module.accounts.errors import AccountError
 
 from module.automation import auto
 from module.automation.input_base import GameWindowLost, InputInterrupted
 from module.config import cfg
-from module.config.platform import ProfileAssetNotFoundError, TouchProfileInputError
+from module.config.platform import ProfileAssetNotFoundError, TouchProfileInputError, get_control_backend
 from module.game.adb_cloud import raise_if_cloud_floating_ball
 from module.game.adb_transport import AdbError
 from module.game.cloud_errors import WebCloudError
@@ -25,6 +26,12 @@ class GameRecoveryError(RuntimeError):
 
 FATAL_GAME_ERRORS = (AccountError, AdbError, WebCloudError, GameWindowLost, InputInterrupted,
                      ProfileAssetNotFoundError, TouchProfileInputError, GameRecoveryError)
+TRANSIENT_FRAME_ERRORS = ("frame_timeout", "frame_clock_unavailable")
+
+
+def is_4399_frame_error(config, error):
+    return (isinstance(error, AdbError) and error.code in TRANSIENT_FRAME_ERRORS
+            and getattr(config, "adb_game_client", None) == "m4399" and get_control_backend(config) == "adb")
 
 
 def save_error_screenshot(logger, **kwargs):
@@ -43,7 +50,7 @@ def optional_reward(name):
     except Exception as error:
         if isinstance(error, FATAL_GAME_ERRORS) and not (
             getattr(error, "frame_only", False)
-            or (isinstance(error, AdbError) and error.code in ("frame_timeout", "frame_clock_unavailable"))
+            or (isinstance(error, AdbError) and error.code in TRANSIENT_FRAME_ERRORS)
         ):
             raise
         raise_if_cloud_floating_ball(cfg, auto, logger=log, take_screenshot=True)
@@ -52,6 +59,24 @@ def optional_reward(name):
         except Exception:
             # 记录失败也不能使可选步骤中断后续任务。
             pass
+
+
+def _recover_main(failed_step):
+    # 4399 唤醒后可能仍无新帧。只重试从新画面导航，不重放上一项操作。
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        try:
+            screen.change_to("main", max_recursion=1)
+            return True
+        except FATAL_GAME_ERRORS as error:
+            if not is_4399_frame_error(cfg, error):
+                raise
+            log.warning(f"4399 在{failed_step}失败后等待主界面画面（{attempt}/{attempts}，{error.code}）：{error}")
+            if attempt < attempts:
+                time.sleep(0.5)
+        except Exception as error:
+            raise GameRecoveryError(f"{failed_step}失败后无法回到可操作界面：{error}") from error
+    return False
 
 
 def run_steps(steps, on_step=None):
@@ -68,12 +93,11 @@ def run_steps(steps, on_step=None):
     failed_step = None
     for name, action in steps:
         if failed_step is not None:
-            try:
-                screen.change_to("main", max_recursion=1)
-            except FATAL_GAME_ERRORS:
-                raise
-            except Exception as error:
-                raise GameRecoveryError(f"{failed_step}失败后无法回到可操作界面：{error}") from error
+            if not _recover_main(failed_step):
+                report(name, "started")
+                log.error(f"4399 仍无法取得游戏画面，跳过{name}，请检查手机是否锁屏")
+                report(name, "failed")
+                continue
             failed_step = None
         report(name, "started")
         screenshot_marker = failure_screenshot_marker()
@@ -83,9 +107,9 @@ def run_steps(steps, on_step=None):
                 raise_if_cloud_floating_ball(cfg, auto, logger=log, take_screenshot=True)
                 log.error(f"{name}未完成")
                 save_error_screenshot(log, error=f"{name}未完成", kind="step", since=screenshot_marker)
-        except FATAL_GAME_ERRORS:
-            raise
         except Exception as error:
+            if isinstance(error, FATAL_GAME_ERRORS) and not is_4399_frame_error(cfg, error):
+                raise
             raise_if_cloud_floating_ball(cfg, auto, logger=log, take_screenshot=True)
             done = False
             log.error(f"{name}失败：{error}")

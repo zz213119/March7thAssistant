@@ -28,15 +28,15 @@ final class PowerControl {
         }
     }
 
-    static void invokeUserActivity(Object powerManager, Method method, long nowUptimeMs, int flags)
+    static void invokeUserActivity(Object powerManager, Method method, int displayId, long nowUptimeMs, int flags)
             throws ReflectiveOperationException {
         int params = method.getParameterTypes().length;
         if (params == 4) {
-            method.invoke(powerManager, DEFAULT_DISPLAY, nowUptimeMs, USER_ACTIVITY_EVENT_OTHER, flags);
-        } else if (params == 3) {
+            method.invoke(powerManager, displayId, nowUptimeMs, USER_ACTIVITY_EVENT_OTHER, flags);
+        } else if (params == 3 && displayId == DEFAULT_DISPLAY) {
             method.invoke(powerManager, nowUptimeMs, USER_ACTIVITY_EVENT_OTHER, flags);
         } else {
-            throw new NoSuchMethodException("unexpected userActivity arity: " + params);
+            throw new NoSuchMethodException("userActivity arity " + params + " cannot target display " + displayId);
         }
     }
 
