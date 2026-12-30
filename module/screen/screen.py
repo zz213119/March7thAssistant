@@ -21,6 +21,7 @@ from module.automation.input_base import input_deadline, limit_input_deadline, o
 from module.game.adb_cloud import (
     dismiss_exit_confirm_on_screen, handle_unknown_cloud_screen, raise_if_cloud_floating_ball,
 )
+from module.game import adb_cloud_4399_layout as cloud_layout
 from module.game.adb_transport import AdbError
 from module.game.cloud_errors import WebCloudError
 from module.automation.background_input import GameWindowLost, InputInterrupted
@@ -512,6 +513,12 @@ class Screen(metaclass=SingletonMeta):
     def _matches_text_fallback(self, definition, *, ocr_cache=None):
         regions = definition.get("text_fallback")
         if not regions:
+            # 4399 左上角浮层挡住首字时，仍要核对材料页专属标题，不能仅凭通用合成按钮放行。
+            if definition.get("name") == "材料合成":
+                frame = auto.screenshot
+                if (frame is not None and frame.info.get(cloud_layout.MODE_KEY) == cloud_layout.EDGES
+                        and frame.size == (cloud_layout.WIDTH, cloud_layout.HEIGHT)):
+                    return cloud_layout.material_title_visible(np.asarray(frame))
             return False
         frame = auto.screenshot
         if frame is None or frame.size != get_ui_profile(cfg).resolution:
@@ -520,6 +527,10 @@ class Screen(metaclass=SingletonMeta):
         try:
             for region in regions:
                 crop_key = tuple(region["crop"])
+                cloud_title = ("instance_types" in region and definition["name"] in ("拟造花萼", "侵蚀隧洞")
+                               and frame.info.get(cloud_layout.MODE_KEY) == cloud_layout.EDGES)
+                if cloud_title:
+                    crop_key = cloud_layout.INSTANCE_TITLE_BOX
                 if ocr_cache is not None and crop_key in ocr_cache:
                     lines = ocr_cache[crop_key]
                 else:
@@ -542,7 +553,8 @@ class Screen(metaclass=SingletonMeta):
                         for name in (catalog[kind].values() if kind == "拟造花萼（赤）" else catalog[kind])
                         if name not in ("无", "跳过")
                     )
-                    texts = (normalize_instance_name(text) for _, (text, _) in lines)
+                    readings = cloud_layout.title_rows(lines) if cloud_title else (text for _, (text, _) in lines)
+                    texts = (normalize_instance_name(text) for text in readings)
                 else:
                     targets = (region["text"],)
                     texts = ("".join(text.split()) for _, (text, _) in lines)

@@ -1230,6 +1230,8 @@ class AdbGameController(GameControllerBase):
         self._layout_mode = mode
         if mode is not None:
             image = Image.fromarray(converted)
+            # PIL 裁剪会保留 info，让识别代码读到这一帧的拼法，避免取到后续帧的状态。
+            image.info[layout.MODE_KEY] = mode
         x, y, width, height = pixels
         return image if (x, y, width, height) == (0, 0, *RESOLUTION) else image.crop((x, y, x + width, y + height))
 

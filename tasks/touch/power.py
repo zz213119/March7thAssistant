@@ -12,9 +12,11 @@ from module.automation.input_base import (
     input_deadline, input_deadline_reached, limit_input_deadline, observe_input_dispatch,
 )
 from module.config import cfg
+from module.config.platform import get_control_backend
 from module.connection_values import build_target_supported
 from module.overview.plan import echo_day_due
 from module.overview.readings import save_reading
+from module.game import adb_cloud_4399_layout as cloud_layout
 from module.game.adb_transport import AdbError
 from module.localization import get_raw_instance_names, tr
 from module.logger import log
@@ -63,7 +65,7 @@ ECHO_PRACTICE_NOTICE = (410 / 1920, 493 / 1080, 1100 / 1920, 69 / 1080)
 DIALOG_CONFIRM = (990 / 1920, 665 / 1080, 460 / 1920, 80 / 1080)
 POWER_VALUE = (1555 / 1920, 32 / 1080, 143 / 1920, 45 / 1080)
 INSTANCE_TITLE = (1204 / 1920, 105 / 1080, 645 / 1920, 68 / 1080)
-# 4399 云玩 20:9 画面按 edges 拼接后，右侧详情页标题左缘约在 x=690，原框(x=803起)会切掉副本名。
+CLOUD_DETAIL_TIMEOUT = 15  # 已看到副本类型后，另给标题识别的时间，不缩短传送加载时间。
 CLOUD_INSTANCE_TITLE = (1000 / 1920, 105 / 1080, 850 / 1920, 68 / 1080)
 ORNAMENT_TITLE = (755 / 1920, 111 / 1080, 576 / 1920, 59 / 1080)
 WAVE_COUNT = (1455 / 1920, 810 / 1080, 175 / 1920, 50 / 1080)
@@ -358,12 +360,39 @@ def _enter_instance(instance_type, name):
     _click_instance_entry(instance_type, name)
     instance_screen, _, _ = INSTANCES[instance_type]
     title = get_raw_instance_names()[instance_type][name] if instance_type == CRIMSON_CALYX else name
-    crop = ORNAMENT_TITLE if instance_type == ORNAMENT else (
-        CLOUD_INSTANCE_TITLE if is_cloud_box() else INSTANCE_TITLE
-    )
+    cloud = is_cloud_box()
+    cloud_detail = cloud and instance_screen in ("calyx", "cavern") and get_control_backend(cfg) == "adb"
+    crop = ORNAMENT_TITLE if instance_type == ORNAMENT else (CLOUD_INSTANCE_TITLE if cloud else INSTANCE_TITLE)
 
     clock = _instance_entry_clock()
     deadline = clock.monotonic() + ENTRY_TIMEOUT
+    detail_deadline = None
+    next_log_at = 0.0
+    last_reading = ""
+
+    def arrived():
+        nonlocal detail_deadline, next_log_at, last_reading
+        found = auto.find_element(title, "text", include=True, crop=crop)
+        if not cloud_detail:
+            return found
+        mode = auto.screenshot.info.get(cloud_layout.MODE_KEY)
+        rows = cloud_layout.title_rows(auto.ocr_result)
+        # 只接受完整花蕾名/隧洞名。居中裁切可能仍能读到标题，但加号和挑战坐标已错位。
+        title_matches = found or any(_normalize(title) in _normalize(row) for row in rows)
+        if mode == cloud_layout.EDGES and title_matches:
+            log.info(f"4399 已确认副本标题「{title}」，布局 {mode}")
+            return True
+        now = clock.monotonic()
+        category = "拟造花萼" if instance_screen == "calyx" else CAVERN
+        if detail_deadline is None and (title_matches or any(category in _normalize(row) for row in rows)):
+            detail_deadline = min(deadline, now + CLOUD_DETAIL_TIMEOUT)
+        reading = " | ".join(rows)[:60] or "未读到文字"
+        last_reading = f"目标「{title}」，标题「{reading}」，布局 {mode}"
+        if now >= next_log_at:
+            log.info(f"4399 等待副本详情，{last_reading}")
+            next_log_at = now + 5
+        return False
+
     max_step_elapsed = 0.0
     frame_error_since = None
     confirms = 0
@@ -372,16 +401,20 @@ def _enter_instance(instance_type, name):
         deadline = input_deadline.get()
         while not input_deadline_reached(clock.monotonic()):
             step_started = clock.monotonic()
+            if detail_deadline is not None and step_started >= detail_deadline:
+                break
             try:
                 pause_ctl.checkpoint()
                 if input_deadline_reached(clock.monotonic()):
                     break
-                with screenshot_retry_timeout(min(5.0, max(0.0, deadline - clock.monotonic()))):
+                remaining = (detail_deadline or deadline) - clock.monotonic()
+                with screenshot_retry_timeout(min(5.0, max(0.0, remaining))):
                     # 与桌面版一致，直接用副本名称确认进入，避开左上标题的动态背景。
-                    if auto.find_element(title, "text", include=True, crop=crop):
+                    if arrived():
                         screen.current_screen = instance_screen
                         return
-                    if not input_deadline_reached(clock.monotonic()):
+                    # 已看到详情页时只等核名，避免把页面说明当作传送提示再次确认。
+                    if detail_deadline is None and not input_deadline_reached(clock.monotonic()):
                         dialog = auto.find_element(("是否传送", "是否切换", "不再弹出"), "text", include=True, crop=DIALOG)
                         now = clock.monotonic()
                         if (dialog and not input_deadline_reached(now) and confirms < 2
@@ -403,16 +436,16 @@ def _enter_instance(instance_type, name):
                     raise
             finally:
                 max_step_elapsed = max(max_step_elapsed, clock.monotonic() - step_started)
-            clock.sleep(min(0.6, max(0.0, deadline - clock.monotonic())))
+            clock.sleep(min(0.6, max(0.0, (detail_deadline or deadline) - clock.monotonic())))
 
         # 超预算后只读取一次新帧，接纳已完成的转场，绝不再发送确认点击。
         pause_ctl.check_stop()
         terminal_started = clock.monotonic()
         try:
             with screenshot_retry_timeout(3.0):
-                arrived = auto.find_element(title, "text", include=True, crop=crop)
+                confirmed = arrived()
             pause_ctl.check_stop()
-            if arrived:
+            if confirmed:
                 log.info(f"副本进入等待预算已到期，终态复核确认已到达目标副本 {name}")
                 screen.current_screen = instance_screen
                 return
@@ -423,6 +456,8 @@ def _enter_instance(instance_type, name):
         finally:
             max_step_elapsed = max(max_step_elapsed, clock.monotonic() - terminal_started)
     message = f"未能进入指定副本 {name}"
+    if last_reading:
+        message += f"（4399 详情确认超时，{last_reading}，未发起挑战）"
     if max_step_elapsed >= 15:
         message += f"（等待期间曾停顿 {max_step_elapsed:.0f}s）"
     log.warning(message)

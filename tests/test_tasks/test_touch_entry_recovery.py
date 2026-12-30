@@ -39,6 +39,54 @@ def entry(monkeypatch):
     return state
 
 
+def _word(text, x, y=5):
+    return [(x, y), (x + 40, y), (x + 40, y + 16), (x, y + 16)], (text, 0.98)
+
+
+@pytest.fixture
+def cloud_entry(entry, monkeypatch):
+    monkeypatch.setattr(power, "is_cloud_box", lambda: True)
+    monkeypatch.setattr(power, "cfg", SimpleNamespace(control_backend="adb", adb_game_client="m4399"))
+    entry.auto.screenshot = Image.new("RGB", (567, 45))
+    entry.auto.screenshot.info[power.cloud_layout.MODE_KEY] = power.cloud_layout.EDGES
+    return entry
+
+
+@pytest.mark.parametrize("kind,name,prefix", [
+    (power.GOLDEN_CALYX, "以太之蕾", "以 太"),
+    (power.CRIMSON_CALYX, "支援舱段", "存护"),
+])
+def test_4399_accepts_complete_adjacent_title_fragments_in_reading_order(cloud_entry, kind, name, prefix):
+    state = cloud_entry
+    state.auto.ocr_result = [_word("之蕾·拟造花萼", 68), _word(prefix, 24)]
+    power._enter_instance(kind, name)
+    assert state.screen.current_screen == "calyx"
+    state.auto.find_element.assert_called_once_with(
+        prefix.replace(" ", "") + "之蕾", "text", include=True, crop=power.CLOUD_INSTANCE_TITLE)
+    state.confirm.assert_not_called()
+
+
+@pytest.mark.parametrize("mode,lines", [
+    ("edges", [_word("拟造花萼（金）", 50)]),
+    ("edges", [_word("藏珍之蕾·拟造花萼", 50)]),
+    ("edges", [_word("回忆", 5), _word("之蕾·拟造花萼", 150)]),
+    ("edges", [_word("回忆", 5), _word("之蕾·拟造花萼", 50, 25)]),
+    ("center", [_word("回忆之蕾·拟造花萼", 50)]),
+])
+def test_4399_wrong_title_or_layout_stops_before_challenge(cloud_entry, mode, lines):
+    state = cloud_entry
+    state.auto.screenshot.info[power.cloud_layout.MODE_KEY] = mode
+    state.auto.ocr_result = lines
+    state.auto.find_element.side_effect = lambda text, *_args, **_kwargs: (
+        isinstance(text, str) and any(text in word for _, (word, _) in lines))
+    with pytest.raises(power.PowerError, match=f"目标「回忆之蕾」.*拟造花萼.*{mode}.*未发起挑战"):
+        power._enter_instance(power.GOLDEN_CALYX, "回忆之蕾")
+    assert power.CLOUD_DETAIL_TIMEOUT <= state.now[0] < power.CLOUD_DETAIL_TIMEOUT + 1
+    assert state.screen.current_screen is None
+    assert state.auto.find_element.call_args.kwargs["crop"] == power.CLOUD_INSTANCE_TITLE
+    state.confirm.assert_not_called()
+
+
 @pytest.mark.parametrize("stall", [200.0, 700.0])
 @pytest.mark.parametrize("arrived", [False, True])
 def test_late_dialog_returns_to_one_read_only_terminal_check(entry, stall, arrived):
